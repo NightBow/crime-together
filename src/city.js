@@ -17,7 +17,9 @@ export const guns=[
   {name:'SMG',icon:'smg',rounds:32,delay:.09,reload:1.65,damage:24,range:40,price:1150,desc:'Rapid fire'},
   {name:'Shotgun',icon:'shotgun',rounds:6,delay:.72,reload:1.72,damage:115,range:22,price:1800,desc:'Close range'},
   {name:'Rifle',icon:'rifle',rounds:25,delay:.15,reload:1.55,damage:62,range:86,price:3100,desc:'Long range automatic'},
-  {name:'Grenades',icon:'grenade',rounds:3,delay:.95,reload:0,damage:230,range:21,price:450,desc:'Pack of 3 · blast radius 8 m'}
+  {name:'Grenades',icon:'grenade',rounds:3,delay:.95,reload:0,damage:230,range:21,price:450,desc:'Pack of 3 · blast radius 8 m'},
+  {name:'Smoke',icon:'smoke',rounds:3,delay:1.05,reload:0,range:9,price:300,desc:'Pack of 3 · hides you for 9s'},
+  {name:'Fists',icon:'fist',rounds:0,delay:.43,reload:0,damage:38,range:2.15,price:0,desc:'Empty hands'}
 ]
 export const colors=[0x04b8b5,0xff6030,0xf1bc34,0xae8aff]
 export const names=['PALM MOTEL','SURF CLUB','NEON DINER','ARCADE','BAY CO.','MARINA','OASIS','VINYL','SUSHI','DELI']
@@ -76,11 +78,15 @@ export function onRoad(x,z,pad=0){
 }
 const addresses=[
  [-17.25,-17.25,'bank'],[17.25,-17.25,'jewel'],[-67.25,-67.25,'jewel'],[82.75,32.75,'bank'],
+ [-32.75,17.25,'threads'],[67.25,-17.25,'repair'],
  [32.75,-17.25,'arms'],[-17.25,17.25,'dealer'],[17.25,17.25,'home',0],
  [-156,-25,'home',1,1],[172,248,'home',2,1],
  [-65,191,'bank',0,1],[218,-54,'jewel',0,-1],[64,-195,'arms',0,1],[-197,133,'dealer',0,-1]
 ]
 export const kinds={
+ threads:{title:'Thread Club',icon:'shirt',symbol:'T',color:'#cb9bff'},
+ repair:{title:'Bay Customs',icon:'wrench',symbol:'R',color:'#82f08b'},
+ atm:{title:'ATM',icon:'cash',symbol:'A',color:'#a8ef65'},
  bank:{title:'Palm Bank',icon:'bank',symbol:'$',color:'#ffce50'},
  jewel:{title:'Luxe Jewelers',icon:'gem',symbol:'◆',color:'#ff92d3'},
  arms:{title:'Gun Works',icon:'pistol',symbol:'G',color:'#ff8054'},
@@ -96,17 +102,24 @@ function structure(x,z,sx,sz,addr){
   if(!addr){solid(x,z,b.w,b.d);return}
   const l={...kinds[kind],x,z,sz,kind,home,site,bank:kind==='bank',door:{x,z:z+sz*7.4},terminal:{x,z:z-sz*3.8},garage:{x:x+4.6,z:z+sz*9},bay:{x:x+4.6,z:z+sz*12.4},cases:[]}
   if(kind==='home'){l.title=homes[home].name;homes[home].loc=l}
+  if(kind==='repair'){l.bay={x,z:z+sz*13};l.pad={...l.bay}}
+  if(kind==='jewel')l.terminal={x:x+4.8,z:z-4.4*sz}
   locations.push(l)
   solid(x,z-sz*7.24,14.9,.42)
   for(let k of [-1,1]){
     solid(x+k*7.24,z,.42,14.9)
     solid(x+k*4.65,z+sz*7.24,5.6,.42)
   }
+  if(kind==='home'){
+    solid(x-4.46,z+sz*4.97,4.06,1.97,true)
+    solid(x+4.72,z+sz*4.66,3.37,3.26,true)
+  }
   if(kind==='jewel'){
     for(const [u,v] of [[-3,1.7],[3,1.7],[0,-3.3]]){
       const c={x:x+u,z:z+sz*v}
       l.cases.push(c);solid(c.x,c.z,3.45,1.36,true)
     }
+    solid(x+4.8,z-sz*5.15,3.25,1.1,true)
   }else{
     solid(x,z-sz*4.95,kind==='dealer'?3.3:5.6,1.65,true)
     if(kind==='bank')for(let k of [-1,1])solid(x+k*4.5,z,4,1.4,true)
@@ -122,7 +135,7 @@ for(let i=0;i<4;i++)for(let j=0;j<4;j++){
     structure(bx,bz,sx,sz,addresses.find(a=>a[0]===bx&&a[1]===bz))
   }
 }
-for(let a of addresses.slice(7))structure(a[0],a[1],1,a[4],a)
+for(let a of addresses.filter(a=>a.length===5))structure(a[0],a[1],1,a[4],a)
 // Low-rise outer neighborhoods interspersed with long stretches of beach and parkland.
 for(let i=0;i<2200&&outskirts.length<135;i++){
   const x=rand()*642-321,z=rand()*642-321,w=12+rand()*12,d=10+rand()*10
@@ -131,7 +144,14 @@ for(let i=0;i<2200&&outskirts.length<135;i++){
   const h=4+Math.floor(rand()*4)*3
   outskirts.push({x,z,w,d,h,tint:Math.floor(rand()*8)});solid(x,z,w,d)
 }
-function parkCar(x,z,a,type){cars.push({x,z,a,type,v:0,driver:-1,owner:-1})}
+for(const l of locations.filter(o=>o.bank||o.kind==='dealer')){
+  const pos={x:l.x-4.4,z:l.z+l.sz*8.4}
+  locations.push({...kinds.atm,...pos,door:pos,kind:'atm',site:locations.length,sz:l.sz})
+}
+export const shops=['arms','dealer','jewel','threads','repair']
+export const rear=c=>({x:c.x-sin(c.a)*2.7,z:c.z+cos(c.a)*2.7})
+export const valueOfCar=c=>[1600,1250,900,2400,1950][c.type]
+export function parkCar(x,z,a,type){cars.push({x,z,a,type,v:0,driver:-1,owner:-1})}
 parkCar(5.1,15,0,0);parkCar(-5,23,Math.PI,1);parkCar(-5,13,Math.PI,2)
 for(const n of roads)for(let sign of [-1,1]){
   parkCar(n+sign*5,sign*66,sign>0?0:Math.PI,Math.floor(rand()*3))
@@ -182,38 +202,55 @@ export function slide(o,x,z,r){
   else hit=true
   return hit
 }
-export function inside(p){return locations.find(l=>Math.abs(p.x-l.x)<7&&Math.abs(p.z-l.z)<6.98)}
+export function inside(p){return locations.find(l=>l.kind!=='atm'&&Math.abs(p.x-l.x)<7&&Math.abs(p.z-l.z)<6.98)}
 export function nearest(s,p){
-  if(p.car>=0)return {text:'Exit car',kind:'exit'}
+  if(p.car>=0){
+    const c=s.cars[p.car],shop=locations.find(l=>l.kind==='repair'&&dist(c,l.bay)<5.5)
+    if(shop&&c.driver===p.id&&c.stolen&&c.owner<0&&Math.abs(c.v)<1.7&&s.jobs[shop.site].staff<=0)
+      return {kind:'sell',index:shop.site,text:'Sell car · $'+valueOfCar(c)}
+    return {text:'Exit car',kind:'exit'}
+  }
   const l=inside(p)
   if(l){
     const index=l.site,job=s.jobs[index]
     if(job.cool>0)return {text:'Closed · '+Math.ceil(job.cool)+'s',kind:'info'}
+    const off=job.staff>0?'Staff away · '+Math.ceil(job.staff)+'s':''
     if(l.kind==='jewel'){
+      if(dist(p,l.terminal)<2.25)return off?{kind:'info',text:off}:{kind:'jewel',index,text:'Buy diamonds'}
       let n=-1,best=2.85
       l.cases.forEach((c,k)=>{const d=dist(p,c);if(d<best&&!(job.mask&(1<<k))){n=k;best=d}})
       if(n!==-1)return {kind:'smash',index,n,text:'Smash glass · $800'}
       return {kind:'info',text:'Move to a lit display case'}
     }
     if(l.bank&&job.owner>=0)return {kind:'info',text:job.owner===p.id?'Opening vault…':'Guard the vault'}
-    if(dist(p,l.terminal)<3.2)return {kind:l.kind,index,text:({bank:'Open vault · $5,000',arms:'Buy equipment',dealer:'Shop cars',home:'Manage homes'})[l.kind]}
+    if(l.kind==='home'&&Math.abs(p.x-l.x)<4&&Math.abs(p.z-l.z)<4.2)return {kind:'home',index,text:'Home · Wardrobe & gear'}
+    if(l.kind==='repair')return {kind:'info',text:off||'Park a stolen car in the green bay'}
+    if(off&&!l.bank)return {kind:'info',text:off}
+    if(dist(p,l.terminal)<3.2)return {kind:l.kind,index,text:({bank:'Open vault · $5,000',arms:'Buy equipment',dealer:'Shop cars',home:'Manage homes',threads:'Buy outfits & masks'})[l.kind]}
     return {kind:'info',text:l.bank?'Approach the vault':'Go to the counter'}
   }
+  const atm=locations.find(l=>l.kind==='atm'&&dist(p,l)<2.15&&clear(p,l))
+  if(atm){const j=s.jobs[atm.site];return j.cool?{kind:'info',text:'Empty · '+Math.ceil(j.cool)+'s'}:{kind:'atm',index:atm.site,text:'Rob ATM · $450'}}
   let best=3.65,car=null
-  s.cars.forEach((c,i)=>{let d=dist(c,p);if(d<best&&Math.abs(c.v)<5&&clear(c,p)){car=i;best=d}})
+  s.cars.forEach((c,i)=>{let d=dist(c,p);if(!c.sold&&d<best&&Math.abs(c.v)<(c.traffic?10:5)&&clear(c,p)){car=i;best=d}})
   for(const home of homes){
     const d=dist(p,home.loc.garage)
     if(d<2.65&&d<best&&clear(p,home.loc.garage))return {kind:'garage',index:home.loc.site,text:p.houses.includes(home.loc.home)?'Open garage':'View home'}
   }
-  if(car!==null)return {text:(s.cars[car].driver<0?'Drive ':'Ride in ')+rides[s.cars[car].type].name,kind:'car',index:car}
+  if(car!==null){
+    const c=s.cars[car]
+    if(!c.traffic&&c.driver<0&&dist(p,rear(c))<1.75)return {kind:'trunk',index:car,text:'Open trunk'}
+    const name=c.badge?'Patrol car':rides[c.type].name
+    return {text:(c.driver>=0?'Ride in ':c.owner<0&&!c.stolen?'Steal ':'Drive ')+name,kind:'car',index:car}
+  }
   const door=locations.find(o=>dist(o.door,p)<3.5)
   return door?{kind:'info',text:'Walk inside · '+door.title}:null
 }
 export const empty=()=>({x:0,y:0,a:0,fire:false,run:false,act:false,reload:false,select:-1,order:null})
 export function sanitize(raw={}){
   const num=v=>Number.isFinite(v)?v:0
-  const order=raw.order&&Number.isInteger(raw.order.item)&&['arms','dealer','home','garage'].includes(raw.order.kind)?{kind:raw.order.kind,item:raw.order.item}:null
-  return {x:clamp(num(raw.x),-1,1),y:clamp(num(raw.y),-1,1),a:num(raw.a)%TAU,fire:!!raw.fire,run:!!raw.run,act:!!raw.act,reload:!!raw.reload,select:[0,1,2,3,4].includes(raw.select)?raw.select:-1,order}
+  const order=raw.order&&Number.isInteger(raw.order.item)&&['arms','dealer','home','garage','ammo','trunk','threads','jewel','locker','pack','sell'].includes(raw.order.kind)?{kind:raw.order.kind,item:raw.order.item}:null
+  return {x:clamp(num(raw.x),-1,1),y:clamp(num(raw.y),-1,1),a:num(raw.a)%TAU,fire:!!raw.fire,run:!!raw.run,act:!!raw.act,reload:!!raw.reload,select:[0,1,2,3,4,5,6,7].includes(raw.select)?raw.select:-1,order}
 }
 export function drive(s,p,i,dt){
   if(p.down>0)return
@@ -229,7 +266,7 @@ export function drive(s,p,i,dt){
     if(i.run)c.v*=Math.exp(-ride.brake*dt)
     c.a+=i.x*ride.turn*dt*clamp(c.v*.29,-1,1)*(1-.38*Math.abs(c.v)/ride.speed)
     const x=c.x,z=c.z
-    if(slide(c,sin(c.a)*c.v*dt,-cos(c.a)*c.v*dt,1.96)||s.cars.some(q=>q!==c&&dist(c,q)<3.1&&dist(c,q)<hypot(x-q.x,z-q.z))){
+    if(slide(c,sin(c.a)*c.v*dt,-cos(c.a)*c.v*dt,1.96)||s.cars.some(q=>!q.sold&&q!==c&&dist(c,q)<3.1&&dist(c,q)<hypot(x-q.x,z-q.z))){
       c.x=x;c.z=z;c.v*=-.22
     }
     p.x=c.x;p.z=c.z;p.a=c.a;p.walk=0
@@ -240,7 +277,7 @@ export function drive(s,p,i,dt){
     let ox=p.x,oz=p.z
     slide(p,(sin(i.a)*i.y+cos(i.a)*i.x)*speed,(-cos(i.a)*i.y+sin(i.a)*i.x)*speed,.4)
     for(const c of s.cars){
-      if(Math.abs(p.x-c.x)>3||Math.abs(p.z-c.z)>3)continue
+      if(c.sold||Math.abs(p.x-c.x)>3||Math.abs(p.z-c.z)>3)continue
       const dx=p.x-c.x,dz=p.z-c.z,l=clamp(dx*sin(c.a)-dz*cos(c.a),-1.28,1.28)
       const u=dx-l*sin(c.a),v=dz+l*cos(c.a),d=hypot(u,v)
       if(d<1.32){

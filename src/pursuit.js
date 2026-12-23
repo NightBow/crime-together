@@ -1,3 +1,5 @@
+import {visible,remember,checkRecord} from './identity.js'
+import {sidewalk} from './street.js'
 import {sin,cos,clamp,dist,roads,locations,strips,slide,free,clear,bearing,turn,inside} from './city.js'
 
 const street=[],nodes=[]
@@ -59,7 +61,7 @@ export const intervals=[0,7.6,5.4,3.8,2.9,1.95]
 export const cooldown=heat=>7+heat*.85
 export function concealed(c,q){
   const d=dist(c,q)
-  if(d<54)return false
+  if(d<96)return false
   if(d>160)return true
   const yaw=q.look??q.a
   if(Math.abs(turn(yaw,bearing(q,c)))>1.64)return true
@@ -69,7 +71,7 @@ export function concealed(c,q){
 }
 export function dispatch(world,p){
   const s=world.s
-  let spots=street.filter(n=>dist(n,p)<108&&s.players.every(q=>concealed(n,q))&&s.police.every(o=>dist(n,o)>10)&&s.cars.every(o=>dist(o,n)>4))
+  let spots=street.filter(n=>dist(n,p)<158&&s.players.every(q=>concealed(n,q))&&s.police.every(o=>dist(n,o)>10)&&s.cars.every(o=>dist(o,n)>4))
   if(!spots.length)return false
   spots.sort((a,b)=>dist(a,p)-dist(b,p))
   const n=spots[Math.floor(Math.random()*Math.min(7,spots.length))]
@@ -78,17 +80,17 @@ export function dispatch(world,p){
   s.police.push(c)
   return true
 }
-export function sees(c,p){
+export function sees(c,p,s){
   const d=dist(c,p)
   if(c.dead||d>(c.swat?49:42)||p.down>0)return false
-  return (d<9||Math.abs(turn(c.a,bearing(c,p)))<1.37)&&clear(c,p)
+  return (d<9||Math.abs(turn(c.a,bearing(c,p)))<1.37)&&visible(s,c,p)
 }
 function leaveCar(c){
   c.parked={x:c.x,z:c.z,a:c.a};c.motor=false;c.v=0;c.path=0
   for(const k of [1,-1]){const x=c.x+k*1.65*cos(c.a),z=c.z+k*1.65*sin(c.a);if(free(x,z,.42)){c.x=x;c.z=z;break}}
 }
 function follow(c,p,s,dt){
-  const visible=sees(c,p),d=dist(c,p),l=inside(p)
+  const visible=sees(c,p,s),d=dist(c,p),l=inside(p)
   let goal=visible?p:p.last
   if(c.motor&&visible&&p.car>=0&&d>10){
     const lead=Math.min(9,Math.max(0,s.cars[p.car].v*.45))
@@ -122,34 +124,47 @@ function follow(c,p,s,dt){
 }
 export function pursue(world,dt){
   const s=world.s,wanted=s.players.filter(p=>p.heat&&p.down<=0)
-  if(!wanted.length){s.police.length=0;return}
+  for(const p of s.players){
+    if(p.down>0||p.heat||!checkRecord(p,s))continue
+    if(s.police.some(c=>sees(c,p,s))){
+      world.alert(p,p.red)
+      world.note('Recognized · Pursuit resumed',p.id)
+      wanted.push(p)
+    }
+  }
   for(const p of wanted){
-    const spotted=s.police.some(c=>sees(c,p))
+    const spotted=s.police.some(c=>sees(c,p,s))
     if(spotted){
       if(!p.seen&&p.lost>=1.8&&p.tracked){
-        p.heat=Math.min(5,p.heat+1);p.next=Math.min(p.next,1);world.note('Spotted again! '+p.heat+' stars',p.id)
+        p.heat=Math.min(5,p.heat+1);world.note('Spotted again! '+p.heat+' stars',p.id)
       }
+      remember(p,s)
       p.tracked=true;p.lost=0;p.wanted=cooldown(p.heat);p.last={x:p.x,z:p.z}
     }else{
       p.lost+=dt;p.wanted-=dt
       if(p.wanted<=0){
         p.heat--;p.wanted=p.heat?cooldown(p.heat):0
-        if(!p.heat){p.tracked=false;world.note('Police evaded',p.id);continue}
+        if(!p.heat){p.tracked=false;p.seen=false;checkRecord(p,s);world.note(p.red?'Escaped · Still on file':'Police evaded',p.id);continue}
       }
     }
-    p.seen=spotted;p.next-=dt
-    if(p.next<=0&&s.police.length<16&&s.police.filter(c=>c.target===p.id).length<[0,2,3,4,6,8][p.heat]){
+    p.seen=spotted;checkRecord(p,s);p.next-=dt
+    if(p.next<=0&&s.police.length<21&&s.police.filter(c=>c.target===p.id).length<[0,2,3,4,6,8][p.heat]){
       p.next=dispatch(world,p)?intervals[p.heat]:.75
     }
   }
   for(const c of s.police){
     if(c.dead)continue
+    if(c.b!=null&&c.target<0){
+      const suspect=wanted.find(q=>q.heat&&sees(c,q,s))
+      if(suspect)c.target=suspect.id
+      else{c.t=(c.t+dt*.045)%4;sidewalk(c);c.hit-=dt;continue}
+    }
     const p=wanted.find(q=>q.id===c.target&&q.heat)
     if(!p||dist(c,p)>168){c.dead=1;continue}
     c.cd-=dt;c.hit-=dt;c.flash-=dt
     follow(c,p,s,dt)
     const d=dist(c,p)
-    if(c.cd<=0&&d<(c.motor?12:c.swat?30:21)&&sees(c,p)){
+    if(c.cd<=0&&d<(c.motor?12:c.swat?30:21)&&sees(c,p,s)){
       c.cd=(c.swat?.85:1.48)+Math.random()*.62;c.flash=.14
       const hit=Math.random()<clamp(1.08-d*.032,.34,.94)
       world.event({type:'shot',gun:c.gun,x:c.x,z:c.z,tx:p.x+(hit?0:1.3),tz:p.z,id:-1,hit})

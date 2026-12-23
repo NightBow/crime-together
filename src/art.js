@@ -1,5 +1,13 @@
 import {rng} from './city.js'
 const paths={
+  bag:'<path d="M9 5V3h6v2M4 20V10a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v10q0 2-2 2H6q-2 0-2-2ZM8 10h8M7 21v-7h10v7m-4-7v2"/>',
+  smoke:'<path d="M8 9h8v12H8zM8 13h8m-8 5h8M12 6c-7 0-4-6 0-4 2 2 7-2 8 2 0 2-2 3-4 2"/>',
+  mask:'<path d="M4 21V10a8 8 0 0 1 16 0v11l-8 1ZM7 10h10v2l-3 1-2-1-2 1-3-1zm4 7h2"/>',
+  shirt:'<path d="m3 5 6-2a3 3 0 0 0 6 0l6 2 2 6-5 1v9H6v-9l-5-1Z"/>',
+  wrench:'<path d="M14 3a6 6 0 0 0-3 8l-8 7a2.4 2.4 0 0 0 3 3l7-8a6 6 0 0 0 8-7l-4 4-4-4 3-4Z"/>',
+  cash:'<path d="M2 5h20v14H2ZM5 12h1m12 0h1"/><circle cx="12" cy="12" r="3"/>',
+  fist:'<path d="m4 14 4 5v3h10v-4l3-5V6q-1-3-4-1v5-6q-2-3-4 0v6-7q-2-2-4 0v7-5q-3-2-4 1v4h7q2 3-2 4H7m-2-4q-4 1-1 4"/>',
+  ammo:'<path d="M5 20V7l2-4 2 4v13Zm10 0V7l2-4 2 4v13ZM5 15h4m6 0h4"/>',
   home:'<path d="M2 11 12 3l10 8m-17-1v11h5v-7h4v7h5V10"/>',
   grenade:'<rect x="6" y="7" width="13" height="15" rx="6"/><path d="M10 7V3h6l6 7M7 12h11M7 17h11M12 9v11"/>',
   rifle:'<path fill="currentColor" stroke="none" d="M0 10h5l3-2h2V6h5v2h-2v1h6v1h5v2h-5v1h-5l1 4-3 1-1-5H9l-2 5H4l2-5-6 2Z"/>',

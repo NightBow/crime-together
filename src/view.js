@@ -1,3 +1,4 @@
+import {outfits,masks} from './kit.js'
 import {venue,edges} from './venues.js'
 import {inside,onRoad} from './city.js'
 import * as T from 'three'
@@ -144,7 +145,7 @@ function landscape(scene){
   }
   const paints=[0xebb484,0xf9d5b1,0x6dc3bc,0xdf8779,0xf3c064,0xa397c6,0xe88863,0x8db5d0]
   const accents=[0xd85638,0x338996,0xfbb641,0x995468,0x33797b]
-  edges(box,trim,road,light,palm,paints)
+  edges(box,trim,road,light,palm,paints,plaque)
   for(let b of buildings){
     if(b.site>=0){venue(b,box,trim,road,light,plaque);continue}
     const {x,z,w,d,h,sz,sx,site}=b,bank=site===0,jewel=site===1
@@ -229,12 +230,13 @@ export class View{
     landscape(scene)
     this.sections=scene.children.filter(o=>o.userData.city)
     const mat=material(0xffffff),lit=new T.MeshBasicMaterial()
-    this.box=new Batch(scene,cube,mat,2900)
-    this.glow=new Batch(scene,cube,lit,620)
-    this.round=new Batch(scene,orb,mat,230)
-    this.cab=new Batch(scene,canopy,mat,75)
-    this.tire=new Batch(scene,wheel,mat,400)
-    this.shade=new Batch(scene,shadow,new T.MeshBasicMaterial({transparent:true,opacity:.39,depthWrite:false}),140,false,false)
+    this.box=new Batch(scene,cube,mat,6300)
+    this.glow=new Batch(scene,cube,lit,1600)
+    this.round=new Batch(scene,orb,mat,640)
+    this.cab=new Batch(scene,canopy,mat,175)
+    this.tire=new Batch(scene,wheel,mat,2250)
+    this.shade=new Batch(scene,shadow,new T.MeshBasicMaterial({transparent:true,opacity:.39,depthWrite:false}),400,false,false)
+    this.mist=new Batch(scene,sphere,new T.MeshBasicMaterial({transparent:true,opacity:.58,depthWrite:false}),960,false,false)
     this.panes=new Batch(scene,cube,new T.MeshBasicMaterial({transparent:true,opacity:.25,depthWrite:false}),45,false,false)
     this.sparks=[]
     this.bullets=[];this.cache=new Map();this.resize()
@@ -284,6 +286,11 @@ export class View{
         this.part(this.tire,0x344050,k*1.21,.427,v,.055,.31,.31)
       }
     }
+    if(c.traffic){
+      this.part(this.round,0xc98765,-.944,h+top*.54,-.41,.15,.36,.34)
+      b(black,-.957,h+top*.76,-.37,.141,.14,.34)
+      b(0xd88b48,-.954,h+.086,-.36,.155,.19,.51)
+    }
     if(race)b(black,0,1.085,2.02,2.12,.1,.3)
     if(suv)b(navy,0,h+.98,.45,1.6,.26,1.9)
     b(white,0,.55,2.29,.55,.2,.06)
@@ -301,11 +308,23 @@ export class View{
   }
   human(p,role,id,t){
     this.model(p)
-    const crew=role===0,cop=role===1,walk=role===2?(p.panic>0?1.25:.48):p.walk
-    const shirt=crew?colors[id]:cop?(p.hit>0?0xf13637:p.swat?0x17212b:0x284979):[0xdb5151,0x55aaa3,0xe1ab32,0xffedce,0xdf739d,0x57476f][id%6]
+    const crew=role===0,cop=role===1,walk=p.staff!=null?0:role===2?(p.panic>0?1.25:.48):p.walk
+    const shirt=crew?outfits[p.outfit].color:p.staff!=null?0x13737c:cop?(p.hit>0?0xf13637:p.swat?0x17212b:0x284979):[0xdb5151,0x55aaa3,0xe1ab32,0xffedce,0xdf739d,0x57476f][id%6]
     const pants=crew?black:cop?0x162944:[navy,0x48527c,0x84584a][id%3]
     const skin=[0xa96447,0xffbf88,0x844938,0xe59466][id%4]
     const b=(...a)=>this.part(this.box,...a),g=(...a)=>this.part(this.glow,...a),r=(...a)=>this.part(this.round,...a)
+    if(p.dead||p.life){
+      this.part(this.shade,black,0,.02,0,1.35,1,2.36)
+      b(shirt,0,.244,-.24,.61,.42,.73)
+      r(skin,0,.258,-.86,.5,.51,.52)
+      b(cop?navy:black,0,.24,-1.067,.47,.46,.16)
+      for(const k of [-1,1]){
+        b(pants,k*.167,.182,.54,.26,.31,.88)
+        b(black,k*.167,.14,.96,.28,.41,.24)
+        b(shirt,k*.43,.143,-.11,.21,.245,.74)
+      }
+      return
+    }
     const stride=sin(t*(walk>1.1?15:walk>.65?12:7)+id)*Math.min(1,walk),bob=Math.abs(stride)*.075
     this.part(this.shade,0x141023,0,.026,.03,1.21,1,.75)
     this.floor+=bob
@@ -318,12 +337,22 @@ export class View{
     b(shirt,0,1.182,0,.59,.665,.386)
     b(pants,0,.85,0,.58,.124,.38)
     b(0x302b36,0,.91,0,.607,.065,.406)
-    r(crew?black:skin,0,1.781,-.02,.497,.62,.504)
+    const hood=crew&&p.masked?masks[p.mask].color:0
+    r(hood||skin,0,1.781,-.02,.497,.62,.504)
     if(crew){
-      r(0x232537,0,1.89,-.02,.52,.436,.524)
+      if(hood){
+      r(hood,0,1.89,-.02,.52,.436,.524)
       b(0x161925,0,1.772,-.021,.481,.085,.5)
       b(skin,0,1.795,-.279,.317,.085,.03)
       b(black,0,1.795,-.298,.05,.089,.03)
+      }else{
+        r(0x493029,0,1.988,.02,.54,.317,.57)
+        for(const k of [-1,1])b(black,k*.1,1.8,-.25,.04,.05,.05)
+      }
+      if(p.chain){
+        for(const k of [-1,1])b(0xffd852,k*.11,1.38,-.215,.048,.33,.04,0,k*.62)
+        g(0xa3f8ff,0,1.215,-.22,.15,.15,.08,0,.78)
+      }
       r(shirt,0,1.47,.11,.72,.28,.54)
       b(0x172234,0,1.206,.226,.126,.937,.062,0,-.75)
       b(0x222537,.085,1.046,.303,.65,.407,.28,.055,.055)
@@ -347,6 +376,18 @@ export class View{
       r(id%2?0x452826:0x252435,0,1.934,.02,.53,.349,.525)
       for(let k of [-1,1])b(black,k*.09,1.8,-.253,.039,.046,.03)
     }
+    if(p.staff!=null){
+      b(white,.134,1.35,-.209,.19,.11,.03)
+      b(0x263144,0,1.016,-.206,.54,.39,.05)
+    }
+    if(crew&&p.gun===6){
+      for(const k of [-1,1]){
+        const reach=k===1?sin(p.swing/.28*Math.PI)*.49:0
+        b(shirt,k*.38,1.22,-.13-reach*.5,.2,.25,.54+reach,.34)
+        b(black,k*.37,1.4,-.45-reach,.24,.29,.26)
+      }
+      return
+    }
     if(crew||cop){
       const kick=p.flash>0?.1:0,gun=p.gun||0
       for(let k of [-1,1]){
@@ -355,7 +396,7 @@ export class View{
         b(black,k*.351,1.326,-.512+kick,.196,.218,.19)
       }
       b(black,.01,1.31,-.522+kick,.61,.162,.173)
-      if(gun===4){r(0x6d8044,.29,1.513,-.62,.24,.28,.25);b(0xffc034,.29,1.68,-.63,.11,.12,.14);return}
+      if(gun===4||gun===5){r(gun===5?0xbbdeea:0x6d8044,.29,1.513,-.62,.24,.28,.25);b(0xffc034,.29,1.68,-.63,.11,.12,.14);return}
       if(gun===3){b(black,.29,1.5,-1.23,.11,.124,.72);b(black,.29,1.68,-.68,.115,.16,.36)}
       b(0x151727,.294,1.465,-.661+kick,.155,.18,gun?.89:.435)
       b(0x566071,.294,1.55,-.651+kick,.16,.058,gun?.65:.46)
@@ -400,8 +441,15 @@ export class View{
     }
     for(const b of s.bombs){
       const f=Math.min(1,b.age/1.06),x=b.x+f*b.dx,z=b.z+f*b.dz,y=1.5*(1-f)+sin(f*Math.PI)*3.75+.17
-      this.round.add(0x404c28,x,y,z,.32,.39,.32)
+      this.round.add(b.smoke?0xbbe1ed:0x404c28,x,y,z,.32,.39,.32)
       this.glow.add(0xff6d2d,x,y+.18,z,.12,.12,.12)
+    }
+    for(const cloud of s.clouds)if(dist(p,cloud)<80){
+      const scale=clamp(Math.min(cloud.life,9.05-cloud.life)*2,.15,1)
+      for(let k=0;k<15;k++){
+        const a=t*.12+k*2.4,l=Math.sqrt(k/15)*cloud.r*.74*scale,size=(5.3+sin(a))*scale
+        this.mist.add(k%3?0xbed3dc:0x8294a3,cloud.x+cos(a)*l,1.18+sin(a*2)*.67,cloud.z+sin(a)*l,size,size,size,a)
+      }
     }
     for(const e of this.sparks){
       const a=e.age+=dt,y=(e.blast?.5:1.5)+a*e.dy-a*a*9
@@ -440,11 +488,12 @@ export class View{
     cam.position.set(p.x+dx*arm,Math.min(3.7,h+arm*Math.tan(tilt+.048))+(auto?Math.max(0,3-arm)*.47:0),p.z+dz*arm)
     cam.rotation.set(-tilt,-yaw,0,'YXZ');cam.updateMatrixWorld()
     const nearby=(o,d=70)=>dist(o,p)<d
-    s.cars.forEach((c,i)=>{if(nearby(c,98))this.car(this.smooth('c'+i,c,dt,!guest||p.car===i))})
+    s.cars.forEach((c,i)=>{if(!c.sold&&nearby(c,98))this.car(this.smooth('c'+i,c,dt,!guest||p.car===i),c.badge,t)})
     s.players.forEach(o=>{
       if(o.car<0&&o.down<=0&&(o.id!==p.id||arm>1.08))this.human(this.smooth('p'+o.id,o,dt,!guest||p.id===o.id),0,o.id,t)
     })
-    s.people.forEach((n,i)=>{if(!n.dead&&nearby(n,55))this.human(this.smooth('n'+i,n,dt,!guest),2,i,t)})
+    s.people.forEach((n,i)=>{if(nearby(n,55))this.human(this.smooth('n'+i,n,dt,!guest),2,i,t)})
+    for(const o of s.bodies)if(nearby(o,65))this.human(o,o.cop?1:2,0,t)
     s.police.forEach(c=>{
       if(c.parked&&nearby(c.parked,104))this.car({...c.parked,swat:c.swat},true,t)
       if(nearby(c,122)){
@@ -462,7 +511,7 @@ export class View{
       if(b.hit)this.glow.add(0xffc24b,b.tx,1.432,b.tz,.21,.24,.202,-angle,0,t*16)
     }
     this.bullets=this.bullets.filter(b=>b.life>0)
-    for(const b of [this.box,this.glow,this.round,this.cab,this.tire,this.shade,this.panes])b.done()
+    for(const b of [this.box,this.glow,this.round,this.cab,this.tire,this.shade,this.panes,this.mist])b.done()
     if(this.cache.size>120)this.cache.clear()
     for(const m of this.sections)m.visible=dist(p,m.boundingSphere.center)<165+m.boundingSphere.radius
     this.r.render(this.scene,cam)

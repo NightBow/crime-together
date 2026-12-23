@@ -36,22 +36,24 @@
 </div>
 <div id="hud" hidden>
   <div id="ouch"></div><div id="marks"></div>
-  <div id="stats"><div id="cash"></div><div id="stars"></div><div id="status" hidden></div><div id="health"><b>+</b><div><div></div></div><output id="life"></output></div></div>
+  <div id="stats"><div id="cash"></div><div id="pending" hidden></div><div id="stars"></div><div id="status" hidden></div><div id="health"><b>+</b><div><div></div></div><output id="life"></output></div></div>
   <div id="head"><button id="invite" class="small"></button><button id="pause" aria-label="Game menu" class="small"><i data-icon="pause"></i></button></div>
   <button id="radar" aria-label="City map"><canvas id="mini" width="340" height="340"></canvas><b>N</b></button>
   <div id="gps" hidden></div><div id="toast" hidden></div>
   <div id="cross"><div></div></div>
   <div id="interact" hidden></div><div id="progress" hidden><div></div></div>
   <div id="busted" hidden>Busted<span></span></div>
-  <div id="gear"><button id="switch" aria-label="Change weapon"></button><button id="ammo" aria-label="Reload"></button></div>
+  <div id="speed" hidden></div><div id="gear"><button id="switch" aria-label="Change weapon"></button><button id="ammo" aria-label="Reload"></button></div>
   <div id="keys">WASD Move　 Shift Sprint　 E Use　 R Reload　 1–3 Weapons　 M Map　 Esc Menu</div>
   <div id="touch">
     <div id="stick"><div></div></div>
     <button id="sprint" aria-label="Sprint or brake" class="circle"><i data-icon="run"></i></button>
-    <button id="fire" aria-label="Fire or accelerate" class="circle"><i data-icon="fire"></i></button>
+    <button id="bag" aria-label="Equipment wheel" class="circle"><i data-icon="bag"></i></button>
+    <button id="fire" aria-label="Shoot or punch" class="circle"><i data-icon="fire"></i></button>
     <button id="use" aria-label="Use" class="circle"><i data-icon="car"></i></button>
   </div>
 </div>
+<div id="wheel" hidden><div id="ring"></div></div>
 <div id="overlay" hidden>
   <section id="dialog" role="dialog" aria-modal="true">
     <button id="close" aria-label="Close"><i data-icon="x"></i></button>

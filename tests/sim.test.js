@@ -14,16 +14,16 @@ const find=kind=>locations.find(l=>l.kind===kind)
 const enter=(p,l)=>place(p,l.terminal,0,l.sz*1.6)
 test('Roads span the expanded city, doors fit a person and exclude cars',()=>{
   assert(LIMIT>=330&&strips.length>120)
-  for(const l of locations){
+  for(const l of locations.filter(o=>o.kind!=='atm')){
     assert(free(l.door.x,l.door.z,.4));assert(!free(l.door.x,l.door.z,1.96))
     for(let z=9.8;z>=0;z-=.2)assert(free(l.x,l.z+z*l.sz,.4),l.title+' entrance')
     if(Math.abs(l.x)>110||Math.abs(l.z)>110)
       assert(!strips.some(s=>stripDistance(l.x,l.z,s)<s.width*.5+9),l.title+' road setback')
   }
 })
-test('Outside prompts cannot start any heist',()=>{
+test('Outside prompts cannot start an indoor heist',()=>{
   const w=setup(),p=w.s.players[0]
-  for(const l of locations){
+  for(const l of locations.filter(o=>o.kind!=='atm')){
     place(p,l.door,0,l.sz*1.4);assert(!inside(p));w.interact(p)
     const j=w.s.jobs[l.site];assert.equal(j.owner,-1);assert.equal(j.mask,0)
   }
@@ -36,9 +36,10 @@ test('Three unique smashable cases pay everyone once and reset after closing',()
       place(p,c,0,l.sz*1.6);assert.equal(nearest(w.s,p).kind,'smash')
       w.interact(p);place(q,p);w.interact(q)
     }
-    assert.equal(p.money,3600);assert.equal(q.money,3600);assert.equal(w.s.cash,2400)
+    assert.equal(p.money,1200);assert.equal(q.money,1200);assert.equal(p.pending,2400);assert.equal(q.pending,2400);assert.equal(w.s.cash,2400)
     assert.equal(w.s.jobs[l.site].mask,7);assert.equal(nearest(w.s,p).kind,'info')
     p.heat=0;tick(w,{},4900);assert.equal(w.s.jobs[l.site].mask,0)
+    assert.equal(p.money,3600);assert.equal(q.money,3600)
   }
 })
 test('Only one player cracks the vault, leaving cancels, a complete job pays once',()=>{

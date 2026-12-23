@@ -1,6 +1,15 @@
 import {locations,homes,rides,strips,outskirts,LIMIT,free,onRoad,rng,dist,TAU,sin,cos} from './city.js'
 const ink=0x162439,cream=0xffecd2,brass=0xffbb45,windowBlue=0x23536a
-export function edges(box,trim,road,light,palm,paints){
+export function edges(box,trim,road,light,palm,paints,plaque){
+  for(const l of locations.filter(l=>l.kind==='atm')){
+    const {x,z,sz:s}=l
+    trim(0x153745,x,1.31,z-.34*s,1.46,2.38,.82)
+    trim(0x8bba91,x,1.36,z+.055*s,1.18,1.81,.14)
+    trim(ink,x,1.64,z+.14*s,.98,.76,.15)
+    light(0x70ffd2,x,1.64,z+.222*s,.82,.57,.024)
+    trim(ink,x,.93,z+.18*s,.76,.12,.12)
+    plaque('ATM','#163742','#b2ff6e',x,2.6,z+s*.14,1.57,.6,s<0?Math.PI:0)
+  }
   const rand=rng(489)
   road(0x0995ab,0,-1,0,1600,1,1600)
   road(0xf1ce96,0,-.3,0,706,.38,706)
@@ -78,11 +87,14 @@ export function venue(b,box,trim,road,light,plaque){
   local(base,0,edge,7.58,13.3,house?1.15:1.94,.26)
   const caption=kind==='dealer'?'COAST MOTORS':kind==='arms'?'GUN WORKS':l.title.toUpperCase()
   plaque(caption,'#142439',l.color,x,edge,z+s*7.727,12.9,house?1.06:1.77,front)
-  const insideText=bank?'VAULT  •  01':jewel?'L U X E':kind==='arms'?'EQUIPMENT':house?'PALM BAY REALTY':'SHOWROOM'
+  const insideText=bank?'VAULT  •  01':jewel?'L U X E':kind==='arms'?'EQUIPMENT':house?'WARDROBE':kind==='threads'?'THREAD CLUB':kind==='repair'?'SERVICE':'SHOWROOM'
   plaque(insideText,'#142439',l.color,x,3.48,z-s*6.96,7.8,1.02,front)
   local(base,0,.208,4.73,3.35,.035,4.77)
   for(let k of [-1,1])local(accent,k*1.67,.23,4.73,.058,.015,4.77,light)
   if(jewel){
+    local(base,4.8,.79,-5.15,3.25,1.2,1.1)
+    local(cream,4.8,1.42,-5.15,3.34,.1,1.14)
+    local(brass,4.8,1.53,-5.15,.8,.18,.3)
     for(const c of l.cases){
       trim(0x2f2240,c.x,.59,c.z,3.45,.82,1.36)
       trim(brass,c.x,.9,c.z,3.48,.09,1.39)
@@ -123,7 +135,55 @@ export function venue(b,box,trim,road,light,plaque){
         local(0x8f8175,k*6.76,h-.17,-.48,.2,.47,.35)
         local(accent,k*6.63,h+.2,-.94,.14,.09,.52,light)
       }
+    }else if(kind==='threads'){
+      for(const k of [-1,1]){
+        local(ink,k*5.93,2.62,0,.15,.12,10.2)
+        for(let j=0;j<10;j++){
+          const col=[0xe54345,0x9a63c4,0x186d76,cream,brass][j%5]
+          local(col,k*5.93,1.74,j-4.5,1.14,1.44,.25)
+          local(col,k*5.93,2.12,j-4.5,1.78,.5,.24)
+          local(cream,k*5.93,2.44,j-4.5,.48,.19,.28)
+        }
+      }
+    }else if(kind==='repair'){
+      for(const k of [-1,1]){
+        local(accent,k*4,.135,13,.17,.04,6.4,light)
+        local(accent,0,.135,13+k*3.2,8,.04,.17,light)
+        local(ink,k*4.5,1.1,1,1.76,1.8,3.5)
+        for(let h of [.5,.95,1.4,1.85])local(brass,k*4.5,h,1,1.78,.08,3.53)
+      }
+      for(let u=-2;u<=2;u+=2)local(accent,u,.138,13,1.28,.05,.24,light)
+      plaque('SELL CARS','#172c30','#8cf999',x-4.5,2,z+7.72*s,4.65,1.14,front)
     }else if(house){
+      local(0x915334,0,1.58,-4.96,5.68,2.82,1.76)
+      for(let u=-2;u<=2;u+=2){
+        local(0xde995c,u,1.62,-4.04,1.68,2.5,.1)
+        local(brass,u+.6,1.55,-3.93,.075,.58,.14)
+      }
+      local(0x0e5467,-4.46,.5,4.9,4,.61,1.72)
+      local(0x00757e,-4.46,1.28,5.51,4,1.92,.54)
+      for(let u of [-5.64,-4.46,-3.28]){
+        local(0x209797,u,.79,4.59,1.12,.55,1.3)
+        local(0x31a9a0,u,1.43,5.09,1.12,.97,.28)
+      }
+      for(const k of [-1,1]){
+        local(0x137678,-4.46+k*1.82,1.14,4.77,.4,1.07,1.85)
+        local(k===1?brass:cream,-4.46+k*1.13,1.46,4.67,.76,.74,.39)
+        local(cream,4.72,1.24,5.18+k*.72,2.3,.32,.99)
+        local(0x354656,4.72,.67,4.61+k*.72,3.35,.84,1.55)
+        local(0xd56038,4.72,1.13,3.8+k*.72,3.34,.29,1.42)
+        local(0xb9f4db,k*4.57,2.72,6.96,4.34,2.93,.09)
+        local(0xffba58,k*4.57,3.33,6.88,4.22,1.64,.07)
+        local(0xe57852,k*4.57,2.64,6.8,4.22,.28,.06)
+        local(cream,k*4.57,2.72,6.73,.126,2.93,.13)
+        local(cream,k*4.57,2.72,6.73,4.36,.12,.12)
+        local(0x8b4428,k*2.04,2.25,6.99,.21,4.5,.24)
+      }
+      for(const u of [-6.25,6.25]){
+        local(0xc1744d,u,.58,1.2,.94,.84,.94)
+        for(let j=-1;j<=1;j++)local(j?0x349769:0x197d59,u+j*.3,1.34,1.2+j*.2,.39,1.86-.6*Math.abs(j),.48)
+      }
+      plaque('EXIT','#163b44','#8dffdc',x,4.07,z+6.96*s,2.5,.63,front)
       local(ink,4.6,1.62,7.74,4.65,3,.2)
       for(let h=.32;h<3;h+=.31)local(0x41707b,4.6,h,7.91,4.4,.24,.15)
       plaque('GARAGE','#112e3d','#75ffdb',x+4.6,3.38,z+s*7.94,4.59,.81,front)

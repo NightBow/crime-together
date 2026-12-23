@@ -1,3 +1,4 @@
+import {openWheel,wheeling,commitWheel,wheelMove,dismiss} from './wheel.js'
 import {profile} from './sim.js'
 import {catalog,openMap} from './catalog.js'
 import {Room,clean} from './net.js'
@@ -44,7 +45,7 @@ document.fonts.load('400px Anton').then(drawLogo).catch(()=>{})
 const key=new Set()
 let axes={x:0,y:0},drag=null,mouse=false,one=empty(),sprint=false,firing=false
 function clearKeys(){
-  key.clear();axes={x:0,y:0};mouse=sprint=firing=false;drag=null;one=empty()
+  dismiss();fireDrag=null;key.clear();axes={x:0,y:0};mouse=sprint=firing=false;drag=null;one=empty()
   $('#stick div').style.transform=''
 }
 function lock(){
@@ -71,11 +72,11 @@ overlay.onclick=e=>{if(e.target===overlay)close()}
 const btn=(id,txt,style='dark')=>'<button class="action '+style+'" id="'+id+'">'+txt+'</button>'
 function guide(){
   const ctl=touch?
-    [['Move or steer','Left stick'],['Look around','Swipe the city'],['Shoot or accelerate','Hold gold button'],['Sprint or brake','Hold runner or brake'],['Enter, exit or rob','Tap the prompt'],['Switch or reload','Tap gun or ammo'],['Open city map','Tap radar']]:
-    [['Move or drive','WASD or arrows'],['Look around','Mouse or right drag'],['Shoot','Left click or Space'],['Sprint or brake','Shift'],['Enter, exit or rob','E'],['Weapon or reload','Q · 1–5 or R'],['City map or menu','M or Esc']]
+    [['Move or steer','Left stick'],['Look around','Swipe the city'],['Shoot and aim','Drag gold trigger'],['Run or brake','Tap run · Hold brake'],['Enter, exit or rob','Tap the prompt'],['Gear or reload','Drag bag · Tap ammo'],['Open city map','Tap radar']]:
+    [['Move or drive','WASD or arrows'],['Look around','Mouse or right drag'],['Shoot','Left click or Space'],['Run or brake','Tap or hold Shift'],['Enter, exit or rob','E'],['Weapon or reload','Q · 1–8 or R'],['City map or menu','M or Esc']]
   show('How to play','<p>Open your map and mark a destination. Walk through a store’s front door. Smash lit jewelry cases or start a bank heist beside the vault and stay there for five seconds.</p>'+
   ctl.map(([a,b])=>'<div class="row"><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-  '<p>Tap your weapon or press Q for equipment. Visit Gun Works for weapons and Coast Motors for cars. Use the garage door at home to spawn your car. Buy homes at the counter inside any home.</p><p>Hide to lose stars. Being spotted again adds a star. SWAT arrives at four stars. Getting busted costs up to $500.</p><p>Invite up to three friends using a room code. Keep the host’s game open. Each crew member earns the full payout. Your wallet, equipment and property save in this browser. Get in a friend’s stopped car to ride along. There’s no friendly fire.</p>'+btn('got','Got it','aqua'),'guide')
+  '<p>Hold the bag or Q, drag toward a slot, then release. Select fists to punch or the mask to cover or reveal your face. Drive with the stick or WASD and aim independently. Buy guns and ammo at Gun Works, clothes at Thread Club and cars at Coast Motors.</p><p>Open your home menu to change clothes or store gear. Spawn a car at the garage, walk to its trunk and pack spares for quick swaps. Take stolen cars to the green bay at Bay Customs to sell.</p><p>Witnesses can call police. Vaults and display cases trigger alarms. Use cover or smoke to escape and secure your money. SWAT responds at four stars. Getting busted costs up to $500 and any unsecured loot.</p><p>Red stars mean police remember you. One matching detail can restart a chase. Change every listed detail out of sight to clear your record. For a car, get into a different vehicle.</p><p>Invite up to three friends using a room code. Keep the host’s game open. Each crew member earns the full payout. Your wallet, equipment and property save in this browser. Get in a friend’s stopped car to ride along. There’s no friendly fire.</p>'+btn('got','Got it','aqua'),'guide')
   $('#got').onclick=close
 }
 $('#guide').onclick=guide
@@ -120,10 +121,10 @@ function invite(){
 function cityMap(){openMap(room.s,room.me(),yaw,show,close)}
 function shop(kind,index){
   const p=room.me()
-  if(p.down>0||p.car>=0)return
-  catalog(p,kind,index,show,(category,item)=>{
+  if(p.down>0)return
+  catalog(room.s,p,kind,index,show,(category,item)=>{
     hide()
-    if(category==='gear')one.select=item
+    if(category==='exit')one.act=true
     else one.order={kind:category,item}
   })
 }
@@ -144,13 +145,14 @@ function event(e){
   const p=room.me()
   if(e.type==='shot'){
     if(e.id===p.id&&e.hit)hit()
+    if(e.gun===6){if(e.hit&&dist(p,e)<15)sound.tone(110,24,.11,.17,'triangle');return}
     if(dist(p,e)<56){view.shot(e);sound.shot(e.gun,clamp(1-dist(p,e)/55,.05,1))}
   }else if(e.type==='glass'||e.type==='blast'){
     if(dist(p,e)>105)return
     view.effect(e)
     if(e.type==='glass')for(let i=0;i<5;i++)sound.tone(2000+i*370,630,.19,.033,'triangle',i*.031)
     else{sound.shot(2,1.3);sound.tone(134,25,.74,.35,'triangle')}
-  }else if(e.type==='score'){
+  }else if(e.type==='score'&&e.id===p.id){
     toast(e.text,4000)
     for(let i=0;i<3;i++)sound.tone([523,659,784][i],920,.27,.1,'sine',i*.09)
   }else if(e.type==='note'&&(e.id===p.id||e.id<0))toast(e.text)
@@ -192,21 +194,42 @@ $('#pause').onclick=pause
 $('#invite').onclick=invite
 $('#radar').onclick=cityMap
 function act(){
-  if(!playing||modal)return
+  if(!playing||modal||wheeling())return
   const op=nearest(room.s,room.me())
-  if(op&&['arms','dealer','garage','home'].includes(op.kind)){shop(op.kind,op.index);return}
+  if(op&&['arms','dealer','garage','home','threads','jewel','trunk','sell'].includes(op.kind)){shop(op.kind,op.index);return}
   one.act=true
 }
 $('#interact').onclick=act;$('#use').onclick=act
-$('#switch').onclick=()=>{const p=room.me();if(p.car>=0)act();else shop('gear')}
-$('#ammo').onclick=()=>one.reload=true
-function hold(el,fn){
-  $(el).onpointerdown=e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);fn(true)}
-  $(el).onlostpointercapture=()=>fn(false)
-  $(el).onpointerup=$(el).onpointercancel=()=>fn(false)
+$('#switch').onclick=()=>gear()
+function gear(e){
+  if(!playing||modal)return
+  mouse=firing=one.fire=false
+  openWheel(room.me(),item=>one.select=item,e)
 }
-hold('#fire',v=>{firing=v;if(v)one.fire=true})
-hold('#sprint',v=>sprint=v)
+$('#bag').onpointerdown=e=>{e.preventDefault();gear(e)}
+$('#ammo').onclick=()=>one.reload=true
+let fireDrag=null
+$('#fire').onpointerdown=e=>{
+  if(fireDrag)return
+  e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)
+  fireDrag={id:e.pointerId,x:e.clientX,y:e.clientY}
+  firing=one.fire=true
+}
+$('#fire').onpointermove=e=>{
+  if(e.pointerId!==fireDrag?.id)return
+  look(e.clientX-fireDrag.x,e.clientY-fireDrag.y,.007)
+  fireDrag.x=e.clientX;fireDrag.y=e.clientY
+}
+$('#fire').onpointerup=$('#fire').onpointercancel=$('#fire').onlostpointercapture=e=>{
+  if(e.pointerId===fireDrag?.id){firing=false;fireDrag=null}
+}
+$('#sprint').onpointerdown=e=>{
+  e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)
+  sprint=room.me().car>=0||!sprint
+}
+$('#sprint').onpointerup=$('#sprint').onpointercancel=$('#sprint').onlostpointercapture=()=>{
+  if(room?.me()?.car>=0)sprint=false
+}
 let stick
 function joystick(e){
   if(e.pointerId!==stick)return
@@ -226,6 +249,7 @@ function look(x,y,f){
 }
 canvas.onpointerdown=e=>{
   if(!playing||modal)return
+  if(wheeling()){commitWheel();dismiss();return}
   if(e.pointerType==='mouse'&&e.button===0){one.fire=true;mouse=true;lock()}
   if(!document.pointerLockElement){drag={id:e.pointerId,x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId)}catch{}}
 }
@@ -236,25 +260,26 @@ canvas.onpointermove=e=>{
   look(e.clientX-drag.x,e.clientY-drag.y,e.pointerType==='mouse'?.005:.007)
   drag.x=e.clientX;drag.y=e.clientY
 }
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&playing&&!modal)look(e.movementX,e.movementY,.0028)})
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&playing&&!modal){if(wheeling())wheelMove(e.movementX,e.movementY);else look(e.movementX,e.movementY,.0028)}})
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&playing&&!modal&&!touch)pause()})
 canvas.oncontextmenu=e=>e.preventDefault()
 window.addEventListener('keydown',e=>{
   const k=e.code
-  if(k==='Escape'&&!e.repeat){if(modal)close();else if(playing)pause();return}
-  if(k==='KeyQ'&&playing&&!e.repeat){if(modal==='gear')close();else if(!modal)shop('gear');return}
+  if(k==='Escape'&&!e.repeat){if(wheeling())dismiss();else if(modal)close();else if(playing)pause();return}
+  if(k==='KeyQ'&&playing&&!e.repeat){gear();return}
   if(k==='KeyM'&&playing&&!e.repeat){if(modal==='map')close();else if(!modal)cityMap();return}
   if(!playing||modal)return
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault()
   key.add(k)
   if(e.repeat)return
+  if((k==='ShiftLeft'||k==='ShiftRight')&&room.me().car<0)sprint=!sprint
   if(k==='Space')one.fire=true
   if(k==='KeyE')act()
   if(k==='KeyR')one.reload=true
-  if(['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(k))one.select=+k.at(-1)-1
+  if(['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8'].includes(k))one.select=+k.at(-1)-1
   if(k==='KeyP')pause()
 })
-window.addEventListener('keyup',e=>key.delete(e.code))
+window.addEventListener('keyup',e=>{key.delete(e.code);if(e.code==='KeyQ')commitWheel()})
 window.addEventListener('blur',()=>{clearKeys();if(playing&&!modal&&room.mode==='solo')pause()})
 window.addEventListener('resize',()=>{if(view){view.drawn=null;view.resize()}})
 window.addEventListener('pagehide',()=>{if(room)quit()})
@@ -276,21 +301,22 @@ function loop(t){
   const p=room.me(),auto=p.car>=0
   if(lastDown&&!p.down){yaw=p.a;pitch=.173}
   lastDown=p.down>0
+  if(lastDown){dismiss();sprint=false}
   if(lastDown&&modal&&room.mode!=='solo')hide(false)
   if(p.car!==previousCar){
-    yaw=p.a;driveLook=0;pitch=.173;previousCar=p.car
+    yaw=p.a;driveLook=0;pitch=.173;previousCar=p.car;sprint=false
   }
   if(auto){
     driveLook-=dt
+    if(firing||mouse||key.has('Space'))driveLook=1.32
     if(driveLook<=0)yaw+=turn(yaw,p.a)*(1-Math.exp(-8*dt))
   }
   let i=empty()
   if(!modal){
     i={...one,a:yaw,x:clamp(axes.x+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),-1,1),
       y:clamp(axes.y+held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),-1,1),
-      run:sprint||!!held('ShiftLeft','ShiftRight'),fire:firing||mouse||key.has('Space')||one.fire}
-    if(auto&&i.fire)i.y=1
-    if(auto&&Math.abs(i.x)>.15)driveLook=0
+      run:sprint||auto&&!!held('ShiftLeft','ShiftRight'),fire:!wheeling()&&(firing||mouse||key.has('Space')||one.fire)}
+    if(auto&&Math.abs(i.x)>.15&&!i.fire&&!drag)driveLook=0
   }else i.a=yaw
   one=empty()
   if(!modal||room.mode!=='solo')room.tick(i,dt)
@@ -302,6 +328,7 @@ function loop(t){
   if(modal&&room.mode==='solo'&&view.drawn===modal)return
   view.drawn=modal
   view.render(room.s,p,yaw,pitch,dt,room.guest)
+  $('#sprint').classList.toggle('active',sprint)
   hud(room,p,yaw,view)
 }
 const inviteCode=()=>location.hash.match(/^#room=([A-Z0-9]{6})$/i)?.[1]?.toUpperCase()

@@ -2,13 +2,13 @@ import {Peer} from 'peerjs'
 import {World} from './sim.js'
 import {empty,sanitize,drive,dist,turn} from './city.js'
 import {profile} from './sim.js'
-const prefix='ct-palmv2-'
+const prefix='ct-palmv3-'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const codegen=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%alphabet.length]).join('')
 export const clean=str=>String(str||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Rookie'
 
 function wire(s){
-  return JSON.stringify(s,(k,v)=>['goal','last','path','stalled','next','tracked','lost','look','b','dir','t'].includes(k)?undefined:typeof v==='number'?Math.round(v*1000)/1000:v)
+  return JSON.stringify(s,(k,v)=>['goal','last','hold','route','origin','path','stalled','next','tracked','lost','look','b','dir','t'].includes(k)?undefined:typeof v==='number'?Math.round(v*1000)/1000:v)
 }
 function send(c,data){
   if(c.open&&c.dataChannel?.bufferedAmount<128000)c.send(data)

@@ -211,3 +211,43 @@ body,canvas,button{-webkit-touch-callout:none}
   #body .balance{position:absolute;top:15px;right:57px;display:flex;gap:10px;padding:0;border:0}
   #body .balance+p{margin-bottom:12px}
 }
+
+#bag{right:calc(var(--right) + clamp(91px,16vmin,132px));bottom:calc(var(--bottom) + clamp(78px,13vmin,118px));color:var(--gold)}
+#sprint.active{background:var(--aqua);color:var(--ink)}
+#pending{font-size:14px;color:var(--gold)}
+#speed{position:absolute;right:var(--right);bottom:calc(var(--bottom) + 66px);padding:5px 9px;background:#0c2031df;border-radius:5px}
+.touch #speed{bottom:auto;top:calc(var(--top) + 100px);font-size:13px}
+#status em{font-style:normal;color:#ff645f;display:block}
+#status{white-space:normal}
+.items h3{grid-column:1/-1;margin:8px 0 2px;color:var(--aqua);font:18px Barlow;letter-spacing:.06em;text-transform:uppercase}
+#wheel{position:fixed;inset:0;background:#08142566;display:grid;place-items:center;z-index:10;touch-action:none}
+#ring{--diam:min(430px,84vmin);position:relative;width:var(--diam);aspect-ratio:1;background:#081928ef;border:2px solid #fff7;border-radius:50%;box-shadow:0 8px 26px #0b142974,inset 0 0 0 6px #182f44}
+#ring:before,#ring:after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none}
+#ring:after{background:repeating-conic-gradient(from -30deg,#96c4dd63 0deg .55deg,transparent .55deg 60deg)}
+#ring.aimed:before{background:conic-gradient(from var(--start),var(--gold) 0 60deg,transparent 60deg)}
+#ring button{position:absolute;transform:translate(-50%,-50%);z-index:1;width:28%;height:24%;flex-direction:column;gap:4px;font:calc(var(--diam)*.099) Barlow;text-transform:uppercase;color:#fff;background:none;touch-action:none}
+#ring small{font:calc(var(--diam)*.045)/1 Barlow}
+#ring .equipped{color:var(--aqua)}
+#ring .unset{opacity:.45}
+#ring .aim{color:var(--ink);opacity:1}
+#ring #hub{left:50%;top:50%;width:43%;height:43%;border-radius:50%;background:#102c40;border:2px solid #8ac9cb;box-shadow:0 0 0 4px #061524}
+#hub b{font:calc(var(--diam)*.066)/1 Barlow;color:var(--gold)}
+#hub small{color:#c3dadf;text-transform:none}
+#ring #hub i{font-size:calc(var(--diam)*.085)}
+#body .pinrow{min-height:40px;padding:5px}
+@media (max-height:580px) and (orientation:landscape){
+ .mapview>div{display:grid;gap:5px;grid-template-columns:1fr 1fr}
+ .mapview{grid-template-columns:minmax(0,1fr) 57%}
+ #body .pinrow{margin:0;gap:6px;font-size:15px}
+ .pinrow b{font-size:13px}
+ #dialog:is([data-mode=threads],[data-mode=trunk]){width:min(720px,100%);padding:12px 18px}
+}
+@media (orientation:portrait){
+ .mapview>div{display:grid;gap:5px;grid-template-columns:1fr 1fr}
+ .mapview p{grid-column:1/-1}
+ #body .pinrow{margin:0;gap:4px;font-size:15px}
+ .pinrow b{font-size:12px}
+ .touch #toast{top:32%}
+}
+
+#ring button:active{transform:translate(-50%,-50%) scale(.98)!important}
