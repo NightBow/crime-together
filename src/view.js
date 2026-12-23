@@ -1,3 +1,5 @@
+import {venue,edges} from './venues.js'
+import {inside,onRoad} from './city.js'
 import * as T from 'three'
 import {roads,blocks,buildings,locations,rides,colors,wall,dist,clamp,turn,sin,cos,TAU,rng} from './city.js'
 
@@ -54,7 +56,7 @@ class Batch {
     this.used=0
   }
   add(colorValue,x,y,z,w,h,d,a=0,rx=0,rz=0){
-    if(this.used>=this.mesh.instanceMatrix.count)return
+    if(this.used>=this.mesh.instanceMatrix.count)throw Error('Scene batch full: '+this.used)
     dummy.position.set(x,y,z);dummy.rotation.set(rx,a,rz,'YXZ');dummy.scale.set(w,h,d);dummy.updateMatrix()
     this.mesh.setMatrixAt(this.used,dummy.matrix)
     this.mesh.setColorAt(this.used++,color.set(colorValue))
@@ -75,7 +77,7 @@ class Batch {
         src.getMatrixAt(i,matrix);src.getColorAt(i,color)
         dst.setMatrixAt(k,matrix);dst.setColorAt(k,color)
       })
-      dst.computeBoundingSphere();scene.add(dst)
+      dst.computeBoundingSphere();dst.userData.city=true;scene.add(dst)
     }
     scene.remove(src);src.dispose()
   }
@@ -89,9 +91,9 @@ class Batch {
 }
 function landscape(scene){
   const r=rng(72843)
-  const mat=material(0xffffff),lit=new T.MeshBasicMaterial(),wallBatch=new Batch(scene,cube,mat,1600,true),trimBatch=new Batch(scene,cube,mat,8200)
-  const roadBatch=new Batch(scene,cube,mat,3000,false,true),lightBatch=new Batch(scene,cube,lit,1500,false,false)
-  const trees=new Batch(scene,tube,mat,700,true),leaves=new Batch(scene,palmGeo,material(0xffffff,{side:T.DoubleSide}),2300,true)
+  const mat=material(0xffffff),lit=new T.MeshBasicMaterial(),wallBatch=new Batch(scene,cube,mat,4100,true),trimBatch=new Batch(scene,cube,mat,15000)
+  const roadBatch=new Batch(scene,cube,mat,5500,false,true),lightBatch=new Batch(scene,cube,lit,3300,false,false)
+  const trees=new Batch(scene,tube,mat,1200,true),leaves=new Batch(scene,palmGeo,material(0xffffff,{side:T.DoubleSide}),4400,true)
   const bushes=new Batch(scene,sphere,mat,650,true)
   const box=(...args)=>wallBatch.add(...args),trim=(...args)=>trimBatch.add(...args),road=(...args)=>roadBatch.add(...args),light=(...args)=>lightBatch.add(...args)
   const palm=(x,z,h)=>{
@@ -105,7 +107,6 @@ function landscape(scene){
     if(!signCache.has(text))signCache.set(text,sign(text,bg,fg))
     places.get(text).push({x,y,z,w,h,angle})
   }
-  road(0x0b9eaf,0,-1.1,0,720,1.6,720);road(0x576070,0,-.16,0,222,.32,222)
   for(let a of [0,PI/2]){
     const line=(col,x,y,z,w,h,d)=>road(col,x*cos(a)+z*sin(a),y,z*cos(a)-x*sin(a),w,h,d,a)
     for(let n of roads){
@@ -116,11 +117,6 @@ function landscape(scene){
           for(let j=-3;j<=3;j++)line(white,n+j*1.6,.014,o+side*16.95,.76,.017,2.3)
         }
       }
-    }
-    for(let k of [-1,1]){
-      line(0xead0ad,k*108.7,.02,0,4.8,.22,222)
-      line(0xd7bda5,k*110.7,.46,0,.58,.9,222)
-      for(let i=-95;i<=95;i+=19)palm(109*k*cos(a)+i*sin(a),i*cos(a)-109*k*sin(a),6+r()*3)
     }
   }
   for(const {x,z,park} of blocks){
@@ -148,7 +144,9 @@ function landscape(scene){
   }
   const paints=[0xebb484,0xf9d5b1,0x6dc3bc,0xdf8779,0xf3c064,0xa397c6,0xe88863,0x8db5d0]
   const accents=[0xd85638,0x338996,0xfbb641,0x995468,0x33797b]
+  edges(box,trim,road,light,palm,paints)
   for(let b of buildings){
+    if(b.site>=0){venue(b,box,trim,road,light,plaque);continue}
     const {x,z,w,d,h,sz,sx,site}=b,bank=site===0,jewel=site===1
     const paint=bank?0xffd99e:jewel?0x884577:paints[b.tint],edge=bank?0x1b5c5b:jewel?0xff96c2:accents[b.tint%5]
     box(paint,x,h/2,z,w,h,d)
@@ -205,12 +203,11 @@ function landscape(scene){
     scene.add(m)
   }
   for(let i=0;i<88;i++){
-    const a=i*TAU/88,rad=170+40*r(),h=12+r()*62,x=sin(a)*rad,z=cos(a)*rad
+    const a=i*TAU/88,rad=525+40*r(),h=12+r()*62,x=sin(a)*rad,z=cos(a)*rad
     trim(0x698199,x,h/2-3,z,13,h,14,a)
     for(let j=1;j<h/4;j++)trim(0x406986,x,j*4-4,z,13.2,1.8,14.2,a)
   }
-  for(const b of [wallBatch,trimBatch,lightBatch,trees,leaves,bushes])b.split(scene)
-  roadBatch.done()
+  for(const b of [wallBatch,trimBatch,lightBatch,trees,leaves,bushes,roadBatch])b.split(scene)
 }
 
 
@@ -224,12 +221,13 @@ export class View{
     scene.fog=new T.FogExp2(0xffb29a,.0089)
     scene.add(new T.HemisphereLight(0xfff8ef,0xb7a6d3,1.84))
     const sun=new T.DirectionalLight(0xffdbad,2.18);scene.add(sun)
-    sun.position.set(53,78,34)
+    sun.position.set(265,390,170)
     renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
     sun.castShadow=true;sun.shadow.mapSize.set(touch?1024:2048,touch?1024:2048)
-    Object.assign(sun.shadow.camera,{left:-155,right:155,top:155,bottom:-155,near:.5,far:290});sun.shadow.camera.updateProjectionMatrix()
+    Object.assign(sun.shadow.camera,{left:-465,right:465,top:465,bottom:-465,near:.5,far:1060});sun.shadow.camera.updateProjectionMatrix()
     sun.shadow.bias=-.00045;sun.shadow.normalBias=.055;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true
     landscape(scene)
+    this.sections=scene.children.filter(o=>o.userData.city)
     const mat=material(0xffffff),lit=new T.MeshBasicMaterial()
     this.box=new Batch(scene,cube,mat,2900)
     this.glow=new Batch(scene,cube,lit,620)
@@ -237,12 +235,8 @@ export class View{
     this.cab=new Batch(scene,canopy,mat,75)
     this.tire=new Batch(scene,wheel,mat,400)
     this.shade=new Batch(scene,shadow,new T.MeshBasicMaterial({transparent:true,opacity:.39,depthWrite:false}),140,false,false)
-    this.rings=locations.map(l=>{
-      const ring=new T.Mesh(new T.RingGeometry(2.55,2.75,48),new T.MeshBasicMaterial({color:l.bank?0xffce48:0xff77d2,side:T.DoubleSide}))
-      ring.rotation.x=-PI/2;ring.position.set(l.x,.182,l.z)
-      const beam=new T.Mesh(new T.CylinderGeometry(2.72,2.72,.66,48,1,true),new T.MeshBasicMaterial({color:ring.material.color,side:T.DoubleSide,transparent:true,depthWrite:false,opacity:.25}))
-      beam.position.set(l.x,.49,l.z);scene.add(ring,beam);return {ring,beam}
-    })
+    this.panes=new Batch(scene,cube,new T.MeshBasicMaterial({transparent:true,opacity:.25,depthWrite:false}),45,false,false)
+    this.sparks=[]
     this.bullets=[];this.cache=new Map();this.resize()
   }
   resize(){
@@ -259,11 +253,11 @@ export class View{
   }
   model(p){
     this.x=p.x;this.z=p.z;this.a=p.a;this.cx=cos(p.a);this.sx=sin(p.a)
-    this.floor=(roads.some(t=>Math.abs(t-p.x)<6.74||Math.abs(t-p.z)<6.74))?.032:.17
+    this.floor=inside(p)?.196:Math.max(Math.abs(p.x),Math.abs(p.z))<108&&!onRoad(p.x,p.z)?.17:.032
   }
-  car(c){
+  car(c,police=false,t=0){
     this.model(c)
-    const t=c.type,paint=rides[t].color,suv=t===1,race=t===0,h=suv?1.18:.92
+    const type=c.type??(c.swat?1:2),paint=police?(c.swat?0x1c2940:0xe8e7da):rides[type].color,suv=type===1,race=type===0||type===3||type===4,h=suv?1.18:type===3?.78:.92
     const b=(...a)=>this.part(this.box,...a),g=(...a)=>this.part(this.glow,...a)
     this.part(this.shade,0x10121d,0,.025,0,2.84,1,5.84)
     b(black,0,.4,0,2.1,.33,4.48)
@@ -293,11 +287,22 @@ export class View{
     if(race)b(black,0,1.085,2.02,2.12,.1,.3)
     if(suv)b(navy,0,h+.98,.45,1.6,.26,1.9)
     b(white,0,.55,2.29,.55,.2,.06)
+    if(type===4)for(let i=-1;i<=1;i++)g(white,i*.36,1.58,-.35,.23,.22,.14)
+    if(type===3)b(black,0,1.22,2,2.38,.12,.31)
+    if(police){
+      b(navy,0,h+top+(suv?.22:.16),.19,1.72,.17,.4)
+      b(navy,0,h+.05,-1.67,2.1,.09,1.14)
+      for(let k of [-1,1]){
+        g((sin(t*17)>0)===(k>0)?0x367aff:0xff1b32,k*.53,h+top+(suv?.36:.29),.19,.72,.23,.37)
+        b(navy,1.08*k,h-.26,0,.045,.47,2.12)
+        b(0xfac149,1.11*k,h-.24,-.2,.039,.3,.32)
+      }
+    }
   }
   human(p,role,id,t){
     this.model(p)
     const crew=role===0,cop=role===1,walk=role===2?(p.panic>0?1.25:.48):p.walk
-    const shirt=crew?colors[id]:cop?(p.hit>0?0xf13637:0x284979):[0xdb5151,0x55aaa3,0xe1ab32,0xffedce,0xdf739d,0x57476f][id%6]
+    const shirt=crew?colors[id]:cop?(p.hit>0?0xf13637:p.swat?0x17212b:0x284979):[0xdb5151,0x55aaa3,0xe1ab32,0xffedce,0xdf739d,0x57476f][id%6]
     const pants=crew?black:cop?0x162944:[navy,0x48527c,0x84584a][id%3]
     const skin=[0xa96447,0xffbf88,0x844938,0xe59466][id%4]
     const b=(...a)=>this.part(this.box,...a),g=(...a)=>this.part(this.glow,...a),r=(...a)=>this.part(this.round,...a)
@@ -326,6 +331,12 @@ export class View{
       b(0xfba734,.237,1.056,.484,.1,.047,.025)
       b(0xfff1da,0,1.194,-.2,.04,.578,.022)
     }else if(cop){
+      if(p.swat){
+        r(0x181e27,0,1.98,-.04,.65,.55,.65)
+        b(0x292f36,0,1.22,0,.72,.66,.54)
+        for(const k of [-1,1])b(0x434954,k*.15,1.1,.31,.23,.23,.12)
+        b(0x324b69,0,1.84,-.288,.55,.2,.08)
+      }
       b(navy,0,2.01,-.02,.52,.16,.51)
       b(black,0,1.94,-.23,.55,.052,.34)
       b(black,0,1.823,-.239,.43,.09,.072)
@@ -344,11 +355,61 @@ export class View{
         b(black,k*.351,1.326,-.512+kick,.196,.218,.19)
       }
       b(black,.01,1.31,-.522+kick,.61,.162,.173)
+      if(gun===4){r(0x6d8044,.29,1.513,-.62,.24,.28,.25);b(0xffc034,.29,1.68,-.63,.11,.12,.14);return}
+      if(gun===3){b(black,.29,1.5,-1.23,.11,.124,.72);b(black,.29,1.68,-.68,.115,.16,.36)}
       b(0x151727,.294,1.465,-.661+kick,.155,.18,gun?.89:.435)
       b(0x566071,.294,1.55,-.651+kick,.16,.058,gun?.65:.46)
       if(gun)b(gun===1?black:0xb56335,.294,1.325,-.77+kick,.165,.3,.154)
       if(p.flash>0)g(0xffc340,.294,1.462,gun?-1.23:-.989,.25,.23,.387)
     }else for(let k of [-1,1])b(shirt,k*.385,1.17,-stride*k*.17,.166,.67,.237,-stride*k*.58)
+  }
+  effect(e){
+    const blast=e.type==='blast'
+    for(let i=0;i<(blast?38:25);i++){
+      const a=Math.random()*TAU,r=(.6+Math.random())*(blast?6:2.4)
+      this.sparks.push({...e,blast,dx:sin(a)*r,dz:cos(a)*r,dy:1+Math.random()*(blast?9:3),age:0})
+    }
+  }
+  details(s,p,t,dt){
+    for(const l of locations){
+      if(dist(p,l)>54)continue
+      const job=s.jobs[l.site]
+      if(l.kind==='dealer')this.car({x:l.x-4,z:l.z,a:l.sz===1?Math.PI:0,type:3})
+      if(l.kind==='jewel')l.cases.forEach((c,k)=>{
+        if(job.mask&(1<<k)){
+          for(let j=0;j<8;j++)this.glow.add(0xb7deec,c.x+sin(j*4)*1.53,1.11,c.z+cos(j*9)*.54,.14,.046,.059,j)
+          return
+        }
+        this.panes.add(0xb1f8ff,c.x,1.48,c.z,3.42,.81,1.33)
+        for(const u of [-1,1])for(const v of [-1,1])this.box.add(0xefce99,c.x+1.66*u,1.48,c.z+.64*v,.055,.83,.055)
+        for(const d of [-1,1])this.box.add(0xf9f0da,c.x,1.91,c.z+d*.66,3.45,.045,.05)
+        this.panes.add(0x86daee,c.x,1.94,c.z,3.45,.036,1.35)
+        for(let j=-1;j<=1;j++){
+          this.box.add(0x281733,c.x+j,1.18,c.z,.59,.19,.55)
+          this.glow.add([0xff58ba,0x6bf9ff,0xb8ff9c][j+1],c.x+j,1.49,c.z,.32,.32,.32,t+j,.74,.76)
+        }
+      })
+      if(l.bank&&job.cool<=0)for(const k of [-1,1])for(let j=0;j<4;j++){
+        this.box.add(0xe79c2b,l.x+k*(1.11+j*.42),1.57,l.z-l.sz*4.8,.39,.24,.66)
+        if(j>0&&j<3)this.box.add(0xffba2e,l.x+k*(1.11+j*.42),1.78,l.z-l.sz*4.8,.36,.19,.62)
+      }
+      if(l.bank&&job.cool>0){
+        this.box.add(0x0d1726,l.x,1.68,l.z-l.sz*6.18,3.88,2.29,.34)
+        this.box.add(0xa5bec7,l.x+2.98,1.68,l.z-l.sz*6.09,2.14,2.29,.42)
+      }
+    }
+    for(const b of s.bombs){
+      const f=Math.min(1,b.age/1.06),x=b.x+f*b.dx,z=b.z+f*b.dz,y=1.5*(1-f)+sin(f*Math.PI)*3.75+.17
+      this.round.add(0x404c28,x,y,z,.32,.39,.32)
+      this.glow.add(0xff6d2d,x,y+.18,z,.12,.12,.12)
+    }
+    for(const e of this.sparks){
+      const a=e.age+=dt,y=(e.blast?.5:1.5)+a*e.dy-a*a*9
+      if(y<.15)continue
+      const size=e.blast?1.75*(1-a):.105
+      this.glow.add(e.blast?(a>.3?0xff6619:0xffdf61):0xcdf8ff,e.x+a*e.dx,y,e.z+a*e.dz,size,size,size*.4,a*8,e.dx,a*12)
+    }
+    this.sparks=this.sparks.filter(e=>e.age<.9)
   }
   smooth(key,o,dt,local=false){
     let v=this.cache.get(key)
@@ -367,16 +428,16 @@ export class View{
       this.frames=0;this.frameTime=0
     }
     this.sky.position.set(p.x,0,p.z)
-    const f=innerWidth<innerHeight,back=auto?(f?9:7):f?5.1:4.25
+    const indoor=inside(p),f=innerWidth<innerHeight,back=auto?(f?9:7):indoor?3.25:f?5.1:4.25
     const h=auto?1.63:1.44
     const offset=auto?0:f?.55:.61
     let dx=-sin(yaw)*back+cos(yaw)*offset,dz=cos(yaw)*back+sin(yaw)*offset
     const mag=Math.hypot(dx,dz)
     dx/=mag;dz/=mag
     const arm=clamp(wall(p.x,p.z,dx,dz,mag,.35)-.08,.16,mag)
-    const tilt=clamp(pitch+(auto?.105:0),-.13,.73)
+    const tilt=clamp(pitch+(auto?.105:indoor?.085:0),-.13,indoor?.51:.73)
     const cam=this.camera
-    cam.position.set(p.x+dx*arm,h+arm*Math.tan(tilt+.048)+(auto?Math.max(0,3-arm)*.47:0),p.z+dz*arm)
+    cam.position.set(p.x+dx*arm,Math.min(3.7,h+arm*Math.tan(tilt+.048))+(auto?Math.max(0,3-arm)*.47:0),p.z+dz*arm)
     cam.rotation.set(-tilt,-yaw,0,'YXZ');cam.updateMatrixWorld()
     const nearby=(o,d=70)=>dist(o,p)<d
     s.cars.forEach((c,i)=>{if(nearby(c,98))this.car(this.smooth('c'+i,c,dt,!guest||p.car===i))})
@@ -384,11 +445,15 @@ export class View{
       if(o.car<0&&o.down<=0&&(o.id!==p.id||arm>1.08))this.human(this.smooth('p'+o.id,o,dt,!guest||p.id===o.id),0,o.id,t)
     })
     s.people.forEach((n,i)=>{if(!n.dead&&nearby(n,55))this.human(this.smooth('n'+i,n,dt,!guest),2,i,t)})
-    s.police.forEach(c=>{if(nearby(c,65))this.human(this.smooth('u'+c.id,c,dt,!guest),1,c.id,t)})
-    this.rings.forEach(({beam,ring},i)=>{
-      beam.visible=ring.visible=s.jobs[i].cool<=0
-      beam.material.opacity=.18+.09*sin(t*3)
+    s.police.forEach(c=>{
+      if(c.parked&&nearby(c.parked,104))this.car({...c.parked,swat:c.swat},true,t)
+      if(nearby(c,122)){
+        const o=this.smooth('u'+c.id,c,dt,!guest)
+        if(c.motor)this.car(o,true,t)
+        else this.human(o,1,c.id,t)
+      }
     })
+    this.details(s,p,t,dt)
     for(const b of this.bullets){
       b.life-=dt
       const length=Math.hypot(b.x-b.tx,b.z-b.tz),angle=Math.atan2(b.tx-b.x,b.tz-b.z)
@@ -397,8 +462,9 @@ export class View{
       if(b.hit)this.glow.add(0xffc24b,b.tx,1.432,b.tz,.21,.24,.202,-angle,0,t*16)
     }
     this.bullets=this.bullets.filter(b=>b.life>0)
-    for(const b of [this.box,this.glow,this.round,this.cab,this.tire,this.shade])b.done()
+    for(const b of [this.box,this.glow,this.round,this.cab,this.tire,this.shade,this.panes])b.done()
     if(this.cache.size>120)this.cache.clear()
+    for(const m of this.sections)m.visible=dist(p,m.boundingSphere.center)<165+m.boundingSphere.radius
     this.r.render(this.scene,cam)
   }
   project(x,y,z){

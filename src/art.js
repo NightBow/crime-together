@@ -1,5 +1,10 @@
 import {rng} from './city.js'
 const paths={
+  home:'<path d="M2 11 12 3l10 8m-17-1v11h5v-7h4v7h5V10"/>',
+  grenade:'<rect x="6" y="7" width="13" height="15" rx="6"/><path d="M10 7V3h6l6 7M7 12h11M7 17h11M12 9v11"/>',
+  rifle:'<path fill="currentColor" stroke="none" d="M0 10h5l3-2h2V6h5v2h-2v1h6v1h5v2h-5v1h-5l1 4-3 1-1-5H9l-2 5H4l2-5-6 2Z"/>',
+  hammer:'<path d="M3 21 15 9M8 7l5-5 9 9-5 5Z"/>',
+  pin:'<path d="M19 10q0 4-7 12-7-8-7-12a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   edit:'<path d="m14 6 4 4M4 16 16 4q2-2 4 0t0 4L8 20l-6 2z"/>',
   play:'<path fill="currentColor" d="M5 4q0-2 2-1l14 8q2 1 0 2L7 21q-2 1-2-1Z"/>',
   team:'<circle cx="9" cy="7" r="3.7" fill="currentColor"/><path d="M2 20v-2q0-5 7-5t7 5v2Z" fill="currentColor"/><path d="M16 4a3.5 3.5 0 0 1 0 7m2 3q4 1 4 5v1h-2" stroke-width="2.5"/>',

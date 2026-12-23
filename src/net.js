@@ -1,19 +1,20 @@
 import {Peer} from 'peerjs'
 import {World} from './sim.js'
 import {empty,sanitize,drive,dist,turn} from './city.js'
-const prefix='ct-palmv1-'
+import {profile} from './sim.js'
+const prefix='ct-palmv2-'
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const codegen=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%alphabet.length]).join('')
 export const clean=str=>String(str||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Rookie'
 
 function wire(s){
-  return JSON.stringify(s,(k,v)=>k==='goal'?undefined:typeof v==='number'?Math.round(v*1000)/1000:v)
+  return JSON.stringify(s,(k,v)=>['goal','last','path','stalled','next','tracked','lost','look','b','dir','t'].includes(k)?undefined:typeof v==='number'?Math.round(v*1000)/1000:v)
 }
 function send(c,data){
   if(c.open&&c.dataChannel?.bufferedAmount<128000)c.send(data)
 }
 function merge(last,i){
-  return {...i,act:i.act||last?.act,reload:i.reload||last?.reload,select:i.select>=0?i.select:last?.select??-1,fire:i.fire||last?.fire}
+  return {...i,order:i.order||last?.order||null,act:i.act||last?.act,reload:i.reload||last?.reload,select:i.select>=0?i.select:last?.select??-1,fire:i.fire||last?.fire}
 }
 export class Room{
   constructor(mode,name,code,cb){
@@ -25,7 +26,7 @@ export class Room{
         cb.event(e)
         for(const c of this.links.values())send(c,{event:e})
       })
-      this.world.add(0,this.name);this.s=this.world.s
+      this.world.add(0,this.name,cb.save);this.s=this.world.s
     }
     if(mode==='solo')return
     const peer=this.peer=new Peer(this.guest?undefined:prefix+this.code,{secure:true,debug:0})
@@ -33,7 +34,7 @@ export class Room{
     peer.on('open',()=>{
       if(this.guest){
         if(this.conn)return
-        const c=this.conn=peer.connect(prefix+this.code,{reliable:true,serialization:'json',metadata:{name:this.name}})
+        const c=this.conn=peer.connect(prefix+this.code,{reliable:true,serialization:'json',metadata:{name:this.name,save:profile(cb.save)}})
         c.on('data',packet=>{
           if(this.closed||!packet)return
           if(packet.ended){this.fail('The host ended the room.');return}
@@ -60,7 +61,7 @@ export class Room{
         if(!id){c.send({error:'This room already has four players.'});setTimeout(()=>c.close(),400);return}
         this.links.set(id,c)
         const name=clean(c.metadata?.name)
-        this.world.add(id,name);this.inputs[id]=empty();this.stamps[id]=performance.now()
+        this.world.add(id,name,c.metadata?.save||{});this.inputs[id]=empty();this.stamps[id]=performance.now()
         send(c,{slot:id,state:wire(this.s)})
         this.world.note(name+' joined the crew')
       })
@@ -76,7 +77,7 @@ export class Room{
         if(!this.closed)this.world.note('A player left the crew')
       }
       c.on('close',leave);c.on('error',leave)
-      c.held=()=>({...latest,act:false,reload:false,select:-1})
+      c.held=()=>({...latest,order:null,act:false,reload:false,select:-1})
     })
     peer.on('disconnected',()=>{
       if(this.closed||!this.online)return
@@ -125,7 +126,7 @@ export class Room{
     this.timer+=dt
     if(this.guest){
       this.pending=merge(this.pending,i)
-      if(this.timer>=1/30||i.act||i.select>=0||i.reload||i.fire!==this.lastFire){
+      if(this.timer>=1/30||i.order||i.act||i.select>=0||i.reload||i.fire!==this.lastFire){
         this.timer=0;send(this.conn,this.pending);this.pending=empty();this.lastFire=i.fire
       }
       drive(this.s,this.me(),i,dt);this.s.time+=dt
@@ -137,11 +138,11 @@ export class Room{
       for(const id of this.links.keys())if(performance.now()-this.stamps[id]>600)this.inputs[id]=empty()
       this.world.step(this.inputs,1/60)
       for(const [id,c] of this.links)this.inputs[id]=c.held()
-      this.inputs[0]={...i,act:false,reload:false,select:-1,fire:this.acc>=2/60&&i.fire}
+      this.inputs[0]={...i,order:null,act:false,reload:false,select:-1,fire:this.acc>=2/60&&i.fire}
       this.acc-=1/60
     }
-    if(this.timer>=1/18&&this.links.size){
-      this.timer%=1/18
+    if(this.timer>=1/15&&this.links.size){
+      this.timer%=1/15
       const state=wire(this.s)
       for(const [slot,c] of this.links)send(c,{slot,state})
     }

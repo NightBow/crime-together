@@ -1,4 +1,5 @@
-import {roads,blocks,locations,dist,clamp,nearest,guns,rides,colors} from './city.js'
+import {roads,blocks,locations,dist,clamp,nearest,guns,rides,colors,strips,outskirts,inside,LIMIT,bearing,turn,homes} from './city.js'
+import {cooldown} from './pursuit.js'
 import {clean} from './net.js'
 import {icon} from './art.js'
 export const $=q=>document.querySelector(q)
@@ -9,41 +10,59 @@ const paint=(id,html)=>{const el=$(id);if(el._value!==html){el.innerHTML=html;el
 const text=(id,t)=>{const el=$(id);if(el.textContent!==t)el.textContent=t}
 const money=n=>'$'+n.toLocaleString('en-US')
 const htmlColor=i=>'#'+colors[Number(i)].toString(16).padStart(6,'0')
-export function map(canvas,s,p,yaw,big=false){
-  const c=canvas.getContext('2d'),size=canvas.width,mid=size/2,scale=big?size/234:size/128
-  const x=big?0:p.x,z=big?0:p.z
-  c.save();c.fillStyle='#0e6578';c.fillRect(0,0,size,size)
-  c.translate(mid-x*scale,mid-z*scale);c.scale(scale,scale)
-  c.fillStyle='#5f7480';c.fillRect(-111,-111,222,222)
-  c.fillStyle='#34485a'
-  for(const n of roads){c.fillRect(n-6,-110,12,220);c.fillRect(-110,n-6,220,12)}
+let focus=-1
+export function waypoint(i){focus=i}
+export const destination=()=>focus
+let base
+function streets(){
+  base=document.createElement('canvas');base.width=base.height=1800
+  const c=base.getContext('2d')
+  c.scale(2.5,2.5);c.translate(360,360)
+  c.fillStyle='#ac955e';c.fillRect(-352,-352,704,704)
+  c.fillStyle='#366653';c.fillRect(-331,-331,662,662)
+  c.fillStyle='#506471';c.fillRect(-108,-108,216,216)
+  c.fillStyle='#80918c'
+  for(const b of outskirts)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d)
   for(const b of blocks){c.fillStyle=b.park?'#399075':'#9ba6a1';c.fillRect(b.x-16,b.z-16,32,32)}
+  c.strokeStyle='#243346';c.lineCap='round'
+  for(let n of roads){
+    c.lineWidth=13;c.beginPath();c.moveTo(n,-101);c.lineTo(n,101);c.moveTo(-101,n);c.lineTo(101,n);c.stroke()
+  }
+  for(const q of strips){
+    c.lineWidth=q.width;c.beginPath();c.moveTo(q.ax,q.az);c.lineTo(q.bx,q.bz);c.stroke()
+  }
+  c.strokeStyle='#5d7585';c.lineWidth=1.7
+  for(const q of strips){c.beginPath();c.moveTo(q.ax,q.az);c.lineTo(q.bx,q.bz);c.stroke()}
+}
+export function map(canvas,s,p,yaw,big=false){
+  if(!base)streets()
+  const c=canvas.getContext('2d'),size=canvas.width,mid=size/2,scale=big?size/736:size/(p.car>=0?212:138)
+  const x=big?0:p.x,z=big?0:p.z,unit=big?2.02:2.54/scale
+  c.save();c.fillStyle='#0a5365';c.fillRect(0,0,size,size)
+  c.translate(mid-x*scale,mid-z*scale);c.scale(scale,scale);c.drawImage(base,-360,-360,720,720)
   const dot=(obj,rad,color)=>{
-    c.fillStyle=color;c.beginPath();c.arc(obj.x,obj.z,rad,0,Math.PI*2);c.fill()
+    c.fillStyle=color;c.beginPath();c.arc(obj.x,obj.z,rad*unit,0,Math.PI*2);c.fill()
   }
-  s.cars.forEach(car=>{
-    if(car.driver>=0)return
-    c.save();c.translate(car.x,car.z);c.rotate(car.a);c.fillStyle='#fff7e6';c.fillRect(-1.44,-2.5,2.88,5);c.restore()
-  })
-  s.police.forEach(o=>{dot(o,2.7,'#181d35');dot(o,2,'#ff464a')})
+  if(!big)for(const car of s.cars){
+    if(car.driver>=0||dist(car,p)>118)continue
+    c.save();c.translate(car.x,car.z);c.rotate(car.a);c.fillStyle=car.owner===p.id?'#6bffdf':'#fff7e6';c.fillRect(-1.4,-2.5,2.8,5);c.restore()
+  }
+  if(focus>=0){
+    const l=locations[focus]
+    c.strokeStyle='#fff6a8';c.lineWidth=unit*1.3;c.setLineDash([4*unit,2.5*unit]);c.beginPath();c.moveTo(p.x,p.z);c.lineTo(l.x,l.z);c.stroke();c.setLineDash([])
+  }
   for(let [i,l] of locations.entries()){
-    const d=dist(l,{x,z}),k=big?1:Math.min(1,55/d)
-    if(!big&&k<1&&d>104)continue
+    const d=dist(l,{x,z}),k=big?1:Math.min(1,58*unit/d)
+    if(!big&&k<1&&i!==focus)continue
     const q={x:x+(l.x-x)*k,z:z+(l.z-z)*k}
-    dot(q,big?6.25:6,'#101f31');c.fillStyle=s.jobs[i].cool?'#8695a0':l.bank?'#ffc147':'#ff93db'
-    if(l.bank){
-      c.font='bold 10px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText('$',q.x,q.z+.6)
-    }else{
-      c.save();c.translate(q.x,q.z);c.rotate(Math.PI/4);c.fillRect(-2.9,-2.9,5.8,5.8);c.restore()
-    }
+    if(i===focus)dot(q,8,'#fff6a8')
+    dot(q,6.5,'#101f31');c.fillStyle=s.jobs[i].cool?'#8695a0':l.color
+    c.font='bold '+10*unit+'px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(l.symbol,q.x,q.z+.38*unit)
   }
+  s.police.forEach(o=>{dot(o,3.1,'#181d35');dot(o,2.4,o.swat?'#bd90ff':'#ff464a')})
   s.players.forEach(o=>{
     const me=o.id===p.id
-    if(big){
-      c.fillStyle='#07172c';c.font='6px Space';c.textAlign='center'
-      c.fillText(o.name,o.x,Math.min(114,o.z+12))
-    }
-    c.save();c.translate(o.x,o.z);c.rotate(me?yaw:o.a)
+    c.save();c.translate(o.x,o.z);c.rotate(me?yaw:o.a);c.scale(unit,unit)
     c.beginPath();c.moveTo(0,-7);c.lineTo(5,5);c.lineTo(0,3);c.lineTo(-5,5);c.closePath()
     c.strokeStyle='#101f31';c.lineWidth=2;c.stroke();c.fillStyle=me?'#5dffdd':htmlColor(o.id);c.fill();c.restore()
   })
@@ -74,30 +93,50 @@ export function hud(room,p,yaw,view){
   if(p.down>0)text('#busted span','Back on the street in '+Math.ceil(p.down))
   $('#ouch').style.opacity=clamp((p.hurt-4.57)*1.6,0,1)
   $('#cross').hidden=auto||p.down>0;$('#cross').classList.toggle('hit',now<hitTime)
-  text('#cash',money(s.cash));text('#life',String(Math.ceil(p.hp)))
-  $('#health>div>div').style.width=p.hp+'%'
-  paint('#stars',[1,2,3].map(i=>'<span style="display:flex;color:'+(p.heat>=i?'var(--gold)':'inherit')+'">'+icon('star')+'</span>').join('')+'<b style="width:'+Math.ceil(p.wanted/30*36)+'px"></b>')
+  text('#cash',money(p.money));text('#life',String(Math.ceil(p.hp)))
+  $('#health>div>div').style.width=(p.hp/p.maxHp*100)+'%'
+  paint('#stars',[1,2,3,4,5].map(i=>'<span style="display:flex;color:'+(p.heat>=i?(p.seen?'#ff7357':'var(--gold)'):'inherit')+'">'+icon('star')+'</span>').join(''))
+  $('#status').hidden=!p.heat
+  if(p.heat)paint('#status','<span>'+(p.heat>=4?'SWAT':'POLICE')+' · '+(p.seen?'IN SIGHT':'SEARCHING')+'</span><div><b style="width:'+Math.round(100*p.wanted/cooldown(p.heat))+'%"></b></div>')
+  if(focus>=0&&(inside(p)===locations[focus]||dist(p,locations[focus].door)<3.5))focus=-1
+  $('#gps').hidden=focus<0
+  if(focus>=0){
+    const l=locations[focus],a=turn(yaw,bearing(p,l.door))
+    paint('#gps','<span style="transform:rotate('+a+'rad)">↑</span> '+l.title+' · '+Math.round(dist(p,l.door))+' m')
+  }
   $('#invite').hidden=!room.code
   paint('#invite',icon('team')+room.code+' · '+s.players.length+'/4')
-  paint('#switch',auto?icon('car')+'<span>'+rides[car.type].name+'</span>':icon(['pistol','smg','shotgun'][p.gun])+'<span>'+g.name+'</span>')
-  paint('#ammo',auto?Math.round(Math.abs(car.v)*3.6)+' <span>KM/H</span>':p.reload>0?'Reload…':Number(p.ammo[p.gun])+'<span>/ '+g.rounds+'</span>')
-  const opt=nearest(s,p),busy=opt?.kind==='busy'||opt?.kind==='closed'
+  paint('#switch',auto?icon('car')+'<span>'+rides[car.type].name+'</span>':icon(g.icon)+'<span>'+g.name+'</span>')
+  paint('#ammo',auto?Math.round(Math.abs(car.v)*3.6)+' <span>KM/H</span>':p.gun===4?String(p.grenades)+' left':p.reload>0?'Reload…':Number(p.ammo[p.gun])+'<span>/ '+g.rounds+'</span>')
+  const opt=nearest(s,p),busy=opt?.kind==='info'
   const job=s.jobs.findIndex(j=>j.owner===p.id)
   $('#interact').hidden=!opt||p.down>0
   if(opt)paint('#interact',(busy?'':'<b>E</b>')+(passenger?'Passenger · ':'')+opt.text)
   $('#progress').hidden=job<0
-  if(job>=0)$('#progress div').style.width=100*s.jobs[job].elapsed/locations[job].duration+'%'
+  if(job>=0)$('#progress div').style.width=100*s.jobs[job].elapsed/5+'%'
   paint('#fire',icon(auto?'up':'fire'));paint('#sprint',icon(auto?'brake':'run'))
-  paint('#use',icon(auto?'enter':opt?.kind==='job'?'bank':'car'));$('#use').classList.toggle('ready',!!opt&&!busy)
-  text('#keys',passenger?'E Get out　 M Map　 Esc Menu':auto?'WASD Drive　 Shift Brake　 E Get out　 M Map　 Esc Menu':'WASD Move　 Shift Sprint　 E Use　 R Reload　 1–3 Weapons　 M Map　 Esc Menu')
+  paint('#use',icon(auto?'enter':opt?.kind==='smash'?'hammer':opt?.kind==='bank'?'bank':opt&&opt.kind!=='car'?'enter':'car'));$('#use').classList.toggle('ready',!!opt&&!busy)
+  text('#keys',passenger?'E Get out　 M Map　 Esc Menu':auto?'WASD Drive　 Shift Brake　 E Get out　 M Map　 Esc Menu':'WASD Move　 Shift Run　 E Use　 R Reload　 Q Gear　 M Map　 Esc Menu')
   let m=0
+  const here=inside(p)
   locations.forEach((l,i)=>{
-    const d=dist(p,l)
+    if(here===l){
+      if(s.jobs[i].cool>0)return
+      if(l.kind==='jewel'){
+        l.cases.forEach((c,k)=>{if(!(s.jobs[i].mask&(1<<k))&&dist(p,c)>2.85)marker(m++,view.project(c.x,2.25,c.z),'gem',l.color,'$800')})
+      }else if(dist(p,l.terminal)>3.2)marker(m++,view.project(l.terminal.x,2.4,l.terminal.z),l.icon,l.color,l.bank?'Vault':'Counter')
+      return
+    }
+    if(here)return
+    const d=dist(p,l.door)
     if(d>64||d<3||s.jobs[i].cool>0)return
-    marker(m++,view.project(l.x,3.8,l.z),l.bank?'bank':'gem',l.bank?'#ffd049':'#ff95d6',Math.round(d)+' m')
+    marker(m++,view.project(l.x,3.7,l.door.z),l.icon,l.color,Math.round(d)+' m')
   })
+  const myCar=s.cars.find(c=>c.owner===p.id)
+  if(!here&&myCar&&myCar.driver<0&&dist(myCar,p)<70&&dist(myCar,p)>3.6)
+    marker(m++,view.project(myCar.x,2.6,myCar.z),'car','#65ffdd',rides[myCar.type].name)
   for(let q of s.players)if(q.id!==p.id&&(!auto||p.car!==q.car)&&(q.car===-1||s.cars[q.car].driver===q.id))marker(m++,view.project(q.x,2.65,q.z),'',htmlColor(q.id),q.name)
-  for(let c of s.police)if(dist(p,c)<34)marker(m++,view.project(c.x,2.45,c.z),'','#ff5443','')
+  for(let c of s.police)if(dist(p,c)<34)marker(m++,view.project(c.x,2.45,c.z),'',c.swat?'#b697ff':'#ff5443',c.swat?'SWAT':'')
   for(let i=m;i<markers.length;i++)markers[i].hidden=true
   map($('#mini'),s,p,yaw)
   if($('#bigmap'))map($('#bigmap'),s,p,yaw,true)

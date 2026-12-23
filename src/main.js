@@ -1,12 +1,31 @@
+import {profile} from './sim.js'
+import {catalog,openMap} from './catalog.js'
 import {Room,clean} from './net.js'
-import {clamp,turn,empty,dist} from './city.js'
+import {clamp,turn,empty,dist,nearest,homes} from './city.js'
 import {View} from './view.js'
 import {icon,drawLogo,Sound} from './art.js'
-import {$,touch,hud,toast,hit} from './hud.js'
+import {$,touch,hud,toast,hit,waypoint} from './hud.js'
 
 const sound=new Sound(),canvas=$('#city'),overlay=$('#overlay')
 let room,view,playing=false,yaw=0,pitch=.173,modal='',previousCar=-1,last=0,runId=0,driveLook=0,lastAI=0
 const stored=(key,value)=>{try{if(value===undefined)return localStorage.getItem('ct.'+key);localStorage.setItem('ct.'+key,value)}catch{}}
+// Prevent double-tap, text-field and pinch zoom without blocking simultaneous controls.
+const cancelZoom=e=>{if(e.cancelable)e.preventDefault()}
+for(const name of ['gesturestart','gesturechange','gestureend','dblclick'])document.addEventListener(name,cancelZoom,{passive:false,capture:true})
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)cancelZoom(e)},{passive:false,capture:true})
+document.addEventListener('touchstart',e=>{if(e.touches.length>1)cancelZoom(e)},{passive:false,capture:true})
+let lastTap=0
+document.addEventListener('touchend',e=>{
+  const t=performance.now()
+  if(t-lastTap<340&&!e.target.closest('button,input,label,#bigmap,#interact'))cancelZoom(e)
+  lastTap=t
+},{passive:false,capture:true})
+let snapshot='',lastDown=false
+function loadProfile(){try{return profile(JSON.parse(stored('career')||'{}'))}catch{return profile()}}
+function persist(p){
+  const value=JSON.stringify(profile(p))
+  if(value!==snapshot){stored('career',value);snapshot=value}
+}
 $('#nickname').value=clean(stored('name')||'Rookie')
 $('#nickname').addEventListener('focus',e=>e.target.select())
 sound.enabled=stored('mute')!=='1'
@@ -38,7 +57,7 @@ function hide(relock=true){
   if(relock)lock()
 }
 function show(title,html,kind){
-  clearKeys();modal=kind;document.exitPointerLock?.();sound.engine(null)
+  clearKeys();modal=kind;$('#dialog').dataset.mode=kind;document.exitPointerLock?.();sound.engine(null)
   $('#body').innerHTML='<h2>'+title+'</h2>'+html
   overlay.hidden=false;$('#dialog').scrollTop=0
 }
@@ -48,15 +67,15 @@ function close(){
   hide()
 }
 $('#close').onclick=close
-overlay.onpointerdown=e=>{if(e.target===overlay)close()}
+overlay.onclick=e=>{if(e.target===overlay)close()}
 const btn=(id,txt,style='dark')=>'<button class="action '+style+'" id="'+id+'">'+txt+'</button>'
 function guide(){
   const ctl=touch?
     [['Move or steer','Left stick'],['Look around','Swipe the city'],['Shoot or accelerate','Hold gold button'],['Sprint or brake','Hold runner or brake'],['Enter, exit or rob','Tap the prompt'],['Switch or reload','Tap gun or ammo'],['Open city map','Tap radar']]:
-    [['Move or drive','WASD or arrows'],['Look around','Mouse or right drag'],['Shoot','Left click or Space'],['Sprint or brake','Shift'],['Enter, exit or rob','E'],['Weapon or reload','1 / 2 / 3 or R'],['City map or menu','M or Esc']]
-  show('How to play','<p>Find a gold bank or pink diamond. Enter the glowing ring on foot and start a robbery. Stay inside until the cash is yours.</p>'+
+    [['Move or drive','WASD or arrows'],['Look around','Mouse or right drag'],['Shoot','Left click or Space'],['Sprint or brake','Shift'],['Enter, exit or rob','E'],['Weapon or reload','Q · 1–5 or R'],['City map or menu','M or Esc']]
+  show('How to play','<p>Open your map and mark a destination. Walk through a store’s front door. Smash lit jewelry cases or start a bank heist beside the vault and stay there for five seconds.</p>'+
   ctl.map(([a,b])=>'<div class="row"><span>'+a+'</span><span>'+b+'</span></div>').join('')+
-  '<p>Aim toward a target and fire. Steal a parked car to escape. Break the police line of sight until the stars disappear. Getting busted costs up to $500.</p><p>Invite up to three friends using a room code. Keep the host’s game open. Loot is shared for this session. Get in a friend’s stopped car to ride along. There’s no friendly fire.</p>'+btn('got','Got it','aqua'),'guide')
+  '<p>Tap your weapon or press Q for equipment. Visit Gun Works for weapons and Coast Motors for cars. Use the garage door at home to spawn your car. Buy homes at the counter inside any home.</p><p>Hide to lose stars. Being spotted again adds a star. SWAT arrives at four stars. Getting busted costs up to $500.</p><p>Invite up to three friends using a room code. Keep the host’s game open. Each crew member earns the full payout. Your wallet, equipment and property save in this browser. Get in a friend’s stopped car to ride along. There’s no friendly fire.</p>'+btn('got','Got it','aqua'),'guide')
   $('#got').onclick=close
 }
 $('#guide').onclick=guide
@@ -77,6 +96,8 @@ function pause(){
   if($('#friends'))$('#friends').onclick=invite
 }
 function quit(){
+  if(playing&&room?.me())persist(room.me())
+  waypoint(-1)
   runId++;clearInterval(background);playing=false;room?.close();room=null;hide(false);document.exitPointerLock?.()
   sound.engine(null);$('#hud').hidden=true;$('#lobby').hidden=false;canvas.style.visibility='hidden'
   if(view){view.cache.clear();view.bullets=[];view.drawn=null}
@@ -96,9 +117,15 @@ function invite(){
     }
   }
 }
-function cityMap(){
-  show('Palm Bay','<canvas id="bigmap" width="680" height="680"></canvas><p><b style="color:#ffc147">$</b> Bank　<b style="color:#ff93db">◆</b> Jewelry　 ▪ Car　 <b style="color:#ff464a">●</b> Police</p>'+btn('back','Back to game','gold'),'map')
-  $('#back').onclick=close
+function cityMap(){openMap(room.s,room.me(),yaw,show,close)}
+function shop(kind,index){
+  const p=room.me()
+  if(p.down>0||p.car>=0)return
+  catalog(p,kind,index,show,(category,item)=>{
+    hide()
+    if(category==='gear')one.select=item
+    else one.order={kind:category,item}
+  })
 }
 function join(code=''){
   show('Join room','<p>Enter the six-character code from your host.</p><form id="joinform"><label class="joinname">Player name<input id="joinname" aria-label="Your player name" maxlength="14" autocomplete="off"></label><input id="code" autocomplete="off" maxlength="6" aria-label="Room code" placeholder="ABC123" required><p id="error"></p>'+btn('submit','Join room','aqua')+'</form>','join')
@@ -118,6 +145,11 @@ function event(e){
   if(e.type==='shot'){
     if(e.id===p.id&&e.hit)hit()
     if(dist(p,e)<56){view.shot(e);sound.shot(e.gun,clamp(1-dist(p,e)/55,.05,1))}
+  }else if(e.type==='glass'||e.type==='blast'){
+    if(dist(p,e)>105)return
+    view.effect(e)
+    if(e.type==='glass')for(let i=0;i<5;i++)sound.tone(2000+i*370,630,.19,.033,'triangle',i*.031)
+    else{sound.shot(2,1.3);sound.tone(134,25,.74,.35,'triangle')}
   }else if(e.type==='score'){
     toast(e.text,4000)
     for(let i=0;i<3;i++)sound.tone([523,659,784][i],920,.27,.1,'sine',i*.09)
@@ -138,10 +170,10 @@ function start(mode,code=''){
   if(mode!=='solo')show(mode==='host'?'Creating room':'Joining room','<p>Connecting to the room service…</p>'+btn('cancel','Cancel'),'wait')
   if($('#cancel'))$('#cancel').onclick=close
   function ready(){
-    hide(false);playing=true;yaw=0;pitch=.173;previousCar=-1;lastAI=0
+    hide(false);playing=true;lastDown=false;yaw=room.me().a;pitch=.173;previousCar=-1;lastAI=0
     $('#lobby').hidden=true;$('#hud').hidden=false;canvas.style.visibility='visible'
     if(mode==='host')invite()
-    else{lock();toast(mode==='solo'?'Find a bank or diamond on your map':'Joined room '+room.code,3600)}
+    else{lock();toast(mode==='solo'?homes[room.me().home].name+' · '+(touch?'Tap radar for shops and heists':'Press M for shops and heists'):'Joined room '+room.code,3600)}
     last=performance.now()
     const gen=++runId
     const frame=t=>{if(gen!==runId||!playing)return;loop(t);requestAnimationFrame(frame)}
@@ -151,7 +183,7 @@ function start(mode,code=''){
     quit();show('Room unavailable','<p>'+msg+'</p>'+btn('retry','Try again','aqua')+btn('offline','Play solo'),'error')
     $('#retry').onclick=()=>mode==='join'?join(code):start('host');$('#offline').onclick=()=>start('solo')
   }
-  try{room=new Room(mode,name,code,{event,ready,fail,info:toast});if(mode==='solo')ready()}catch(e){console.error(e);fail('Could not start the session.')}
+  try{room=new Room(mode,name,code,{event,ready,fail,info:toast,save:loadProfile()});if(mode==='solo')ready()}catch(e){console.error(e);fail('Could not start the session.')}
 }
 $('#solo').onclick=()=>start('solo')
 $('#host').onclick=()=>start('host')
@@ -159,9 +191,14 @@ $('#join').onclick=()=>join()
 $('#pause').onclick=pause
 $('#invite').onclick=invite
 $('#radar').onclick=cityMap
-function act(){one.act=true}
-$('#interact').onpointerdown=act;$('#use').onpointerdown=act
-$('#switch').onclick=()=>{const p=room.me();if(p.car>=0)act();else one.select=(p.gun+1)%3}
+function act(){
+  if(!playing||modal)return
+  const op=nearest(room.s,room.me())
+  if(op&&['arms','dealer','garage','home'].includes(op.kind)){shop(op.kind,op.index);return}
+  one.act=true
+}
+$('#interact').onclick=act;$('#use').onclick=act
+$('#switch').onclick=()=>{const p=room.me();if(p.car>=0)act();else shop('gear')}
 $('#ammo').onclick=()=>one.reload=true
 function hold(el,fn){
   $(el).onpointerdown=e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);fn(true)}
@@ -205,6 +242,7 @@ canvas.oncontextmenu=e=>e.preventDefault()
 window.addEventListener('keydown',e=>{
   const k=e.code
   if(k==='Escape'&&!e.repeat){if(modal)close();else if(playing)pause();return}
+  if(k==='KeyQ'&&playing&&!e.repeat){if(modal==='gear')close();else if(!modal)shop('gear');return}
   if(k==='KeyM'&&playing&&!e.repeat){if(modal==='map')close();else if(!modal)cityMap();return}
   if(!playing||modal)return
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault()
@@ -213,7 +251,7 @@ window.addEventListener('keydown',e=>{
   if(k==='Space')one.fire=true
   if(k==='KeyE')act()
   if(k==='KeyR')one.reload=true
-  if(['Digit1','Digit2','Digit3'].includes(k))one.select=+k.at(-1)-1
+  if(['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(k))one.select=+k.at(-1)-1
   if(k==='KeyP')pause()
 })
 window.addEventListener('keyup',e=>key.delete(e.code))
@@ -236,7 +274,9 @@ const held=(a,b)=>+(key.has(a)||key.has(b))
 function loop(t){
   const dt=clamp((t-last)/1000,.001,.1);last=t
   const p=room.me(),auto=p.car>=0
-  if(p.down>0){yaw=0;pitch=.173}
+  if(lastDown&&!p.down){yaw=p.a;pitch=.173}
+  lastDown=p.down>0
+  if(lastDown&&modal&&room.mode!=='solo')hide(false)
   if(p.car!==previousCar){
     yaw=p.a;driveLook=0;pitch=.173;previousCar=p.car
   }
@@ -257,6 +297,7 @@ function loop(t){
   if(p.heat&&!modal&&t-lastAI>3800){
     lastAI=t;sound.tone(530,830,.41,.034,'triangle');sound.tone(830,530,.42,.035,'triangle',.36)
   }
+  persist(p)
   if(!modal)sound.engine(p.car>=0?room.s.cars[p.car].v:null)
   if(modal&&room.mode==='solo'&&view.drawn===modal)return
   view.drawn=modal
@@ -266,5 +307,5 @@ function loop(t){
 const inviteCode=()=>location.hash.match(/^#room=([A-Z0-9]{6})$/i)?.[1]?.toUpperCase()
 if(inviteCode())join(inviteCode())
 window.addEventListener('hashchange',()=>{if(!playing&&inviteCode())join(inviteCode())})
-if(__DEV__)Object.assign(window,{debugGame:()=>({room,view,modal,yaw,playing,act})})
+if(__DEV__)Object.assign(window,{turnTo:a=>yaw=a,debugGame:()=>({room,view,modal,yaw,playing,act})})
 
