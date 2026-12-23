@@ -77,7 +77,7 @@ function pause(){
   if($('#friends'))$('#friends').onclick=invite
 }
 function quit(){
-  runId++;playing=false;room?.close();room=null;hide(false);document.exitPointerLock?.()
+  runId++;clearInterval(background);playing=false;room?.close();room=null;hide(false);document.exitPointerLock?.()
   sound.engine(null);$('#hud').hidden=true;$('#lobby').hidden=false;canvas.style.visibility='hidden'
   if(view){view.cache.clear();view.bullets=[];view.drawn=null}
   if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch{}
@@ -220,7 +220,18 @@ window.addEventListener('keyup',e=>key.delete(e.code))
 window.addEventListener('blur',()=>{clearKeys();if(playing&&!modal&&room.mode==='solo')pause()})
 window.addEventListener('resize',()=>{if(view){view.drawn=null;view.resize()}})
 window.addEventListener('pagehide',()=>{if(room)quit()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearKeys();sound.engine(null)}})
+let background
+document.addEventListener('visibilitychange',()=>{
+  clearInterval(background)
+  if(document.hidden){
+    clearKeys();sound.engine(null)
+    if(playing&&room.mode==='host')background=setInterval(()=>{
+      if(!playing||room?.mode!=='host')return
+      const now=performance.now()
+      room.tick({...empty(),a:yaw},clamp((now-last)/1000,.001,.2));last=now
+    },100)
+  }else if(playing&&room.guest)room.lastUpdate=performance.now()
+})
 const held=(a,b)=>+(key.has(a)||key.has(b))
 function loop(t){
   const dt=clamp((t-last)/1000,.001,.1);last=t

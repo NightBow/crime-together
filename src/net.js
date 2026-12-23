@@ -36,9 +36,11 @@ export class Room{
         const c=this.conn=peer.connect(prefix+this.code,{reliable:true,serialization:'json',metadata:{name:this.name}})
         c.on('data',packet=>{
           if(this.closed||!packet)return
+          if(packet.ended){this.fail('The host ended the room.');return}
           if(packet.error){this.fail('This room already has four players.');return}
           if(packet.event){if(this.online)cb.event(packet.event);return}
           if(typeof packet.state==='string'&&packet.state.length<65536){
+            this.lastUpdate=performance.now()
             if(!this.online){
               this.id=packet.slot
               this.s=JSON.parse(packet.state);this.ready()
@@ -90,10 +92,20 @@ export class Room{
       this.fail(e.type==='peer-unavailable'?'Room not found. Check the code and make sure the host is playing.':e.type==='unavailable-id'?'That code is taken. Try creating a new room.':'Could not reach the room service. Check your connection or play solo.')
     })
   }
-  ready(){if(this.closed)return;clearTimeout(this.timeout);this.online=true;this.cb.ready()}
+  ready(){
+    if(this.closed)return
+    clearTimeout(this.timeout);this.online=true
+    // Some mobile browsers suspend a tab without an immediate WebRTC close event.
+    if(this.guest)this.watch=setInterval(()=>{
+      if(document.hidden){this.lastUpdate=performance.now();return}
+      if(performance.now()-this.lastUpdate>8500)this.fail('No response from the host. Check that the host’s game is still open and try again.')
+    },500)
+    this.cb.ready()
+  }
   fail(msg){if(!this.closed){this.close();this.cb.fail(msg)}}
   close(){
-    this.closed=true;clearTimeout(this.timeout);clearTimeout(this.retry)
+    this.closed=true;clearTimeout(this.timeout);clearTimeout(this.retry);clearInterval(this.watch)
+    for(const c of this.links.values())send(c,{ended:true})
     this.peer?.destroy()
   }
   me(){return this.s?.players.find(p=>p.id===this.id)}
